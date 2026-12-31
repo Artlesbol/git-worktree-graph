@@ -68,3 +68,36 @@ describe("focused graph history", () => {
     }
   });
 });
+
+describe("branch filters", () => {
+  it("follows the union of selected histories and excludes remote-only tips when hidden", async () => {
+    const root = makeRepo();
+    try {
+      const commitOn = (branch: string) => {
+        git(root, "switch", "-qc", branch, "main");
+        write(root, `${branch}.txt`);
+        git(root, "add", ".");
+        git(root, "commit", "-qm", branch);
+        return git(root, "rev-parse", "HEAD").trim();
+      };
+      const first = commitOn("first");
+      const second = commitOn("second");
+      const remote = commitOn("remote-only");
+      git(root, "update-ref", "refs/remotes/origin/remote-only", remote);
+      git(root, "switch", "-q", "main");
+      git(root, "branch", "-D", "remote-only");
+      const runner = new GitRunner();
+
+      const all = await loadGraph(runner, root, [], 30);
+      expect(all.rows.map((row) => row.commit.hash)).toContain(remote);
+      const local = await loadGraph(runner, root, [], 30, undefined, { showRemote: false });
+      expect(local.rows.map((row) => row.commit.hash)).not.toContain(remote);
+      const both = await loadGraph(runner, root, [], 30, undefined, { branchTips: [first, second] });
+      expect(both.rows.map((row) => row.commit.hash)).toEqual(expect.arrayContaining([first, second]));
+      expect(both.rows.flatMap((row) => row.commit.refs).some((ref) => ref.kind === "remote")).toBe(false);
+      expect(await loadGraph(runner, root, [], 30, undefined, { branchTips: [] })).toMatchObject({ rows: [] });
+    } finally {
+      cleanup(root);
+    }
+  });
+});

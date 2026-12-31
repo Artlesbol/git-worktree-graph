@@ -107,7 +107,9 @@ export async function loadGraph(
   worktrees: Worktree[],
   limit: number,
   startAt?: string,
+  options: { branchTips?: string[]; showRemote?: boolean } = {},
 ): Promise<GraphPage> {
+  if (!startAt && options.branchTips?.length === 0) return { rows: [], laneCount: 0, hasMore: false };
   const refsOut = await runner.text(cwd, [
     "for-each-ref",
     `--format=${REF_FORMAT}`,
@@ -116,14 +118,15 @@ export async function loadGraph(
     "refs/tags",
   ]);
   const refs = parseRefs(refsOut);
-  const decorations = refsToDecorations(refs);
+  const shownRefs = options.showRemote === false ? refs.filter((ref) => !ref.refname.startsWith("refs/remotes/")) : refs;
+  const decorations = refsToDecorations(shownRefs);
   const detached = new Set<string>();
   for (const wt of worktrees) {
     if (wt.detached && !wt.prunable && wt.head) {
       detached.add(wt.head);
     }
   }
-  if (!startAt && refs.length === 0 && detached.size === 0) {
+  if (!startAt && !options.branchTips && shownRefs.length === 0 && detached.size === 0) {
     return { rows: [], laneCount: 0, hasMore: false };
   }
   const out = await runner.text(cwd, [
@@ -133,7 +136,8 @@ export async function loadGraph(
     LOG_FORMAT,
     `-n`,
     String(limit + 1),
-    ...(startAt ? [startAt] : ["--branches", "--remotes", "--tags", ...detached]),
+    ...(startAt ? [startAt] : options.branchTips ??
+      ["--branches", ...(options.showRemote === false ? [] : ["--remotes"]), "--tags", ...detached]),
     "--",
   ]);
   const commits = parseLog(out, decorations);
