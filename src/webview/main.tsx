@@ -247,7 +247,7 @@ function App() {
               </button>
             );
             return (
-              <div key={row.commit.hash} class={`graph-grid row ${expanded ? "sel" : ""} ${expanded && selectedWorktree ? "wt-active" : ""}`}
+              <div key={row.commit.hash} class={`graph-grid row ${expanded ? "sel" : ""}`}
                 style={{ top: `${layout.top(idx)}px`, height: `${ROW_H}px` }} onClick={() => selectCommit(row, idx)}
               >
                 <GraphCell row={row} width={graphW} />
