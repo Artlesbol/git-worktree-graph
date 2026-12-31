@@ -81,7 +81,7 @@ export type HostMessage =
   | { v: number; type: "focus"; repositoryRoot: string; focus: GraphFocus; focusedChanges?: WorktreeChangePage }
   | {
       v: number; type: "commitFiles"; hash: string; files: CommitFile[];
-      repositoryRoot?: string; offset?: number; total?: number; prefetched?: boolean;
+      repositoryRoot?: string; offset?: number; total?: number; prefetched?: boolean; message?: string;
     }
   | ({ v: number; type: "worktreeChanges" } & WorktreeChangePage)
   | { v: number; type: "fileDiff"; request: number; preview?: DiffPreview; error?: string }

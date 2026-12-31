@@ -1,7 +1,7 @@
 import * as crypto from "node:crypto";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { DiffPreview, FileChange, GitRunner, Repo, RepoStore, loadCommitFiles, loadGraph, readDiffPreview } from "../core";
+import { CommitDetails, DiffPreview, FileChange, GitRunner, Repo, RepoStore, loadCommitDetails, loadGraph, readDiffPreview } from "../core";
 import {
   BranchPreferences,
   COMMIT_FILE_PAGE_SIZE,
@@ -34,8 +34,8 @@ export class GraphPanel {
   private pendingFocus?: GraphFocus;
   private history?: { repositoryRoot: string; focus: GraphFocus };
   private displayed?: { repo: Repo; hashes: Set<string>; historyHead?: string };
-  private readonly commitFiles = new ByteLru<CommitFile[]>(DEFAULT_BUDGETS.fileLists, 24);
-  private readonly pendingFiles = new Map<string, Promise<CommitFile[]>>();
+  private readonly commitDetails = new ByteLru<CommitDetails>(DEFAULT_BUDGETS.fileLists, 24);
+  private readonly pendingFiles = new Map<string, Promise<CommitDetails>>();
   private readonly diffs = new ByteLru<DiffPreview>(DEFAULT_BUDGETS.previews, 12);
   private livePreview?: { key: string; expires: number };
   private worktreeRevision = 0;
@@ -297,35 +297,35 @@ export class GraphPanel {
     return { path: worktreePath, changes: changes.slice(0, 50), total: changes.length };
   }
 
-  private filesForCommit(repo: Repo, hash: string): Promise<CommitFile[]> {
+  private detailsForCommit(repo: Repo, hash: string): Promise<CommitDetails> {
     const key = `${repo.commonDir}:${hash}`;
-    const cached = this.commitFiles.get(key);
+    const cached = this.commitDetails.get(key);
     if (cached) return Promise.resolve(cached);
     const pending = this.pendingFiles.get(key);
     if (pending) return pending;
-    const request = loadCommitFiles(this.runner, repo.root, hash).then((files) => {
-      this.commitFiles.set(key, files);
-      return files;
+    const request = loadCommitDetails(this.runner, repo.root, hash).then((details) => {
+      this.commitDetails.set(key, details);
+      return details;
     }).finally(() => this.pendingFiles.delete(key));
     this.pendingFiles.set(key, request);
     return request;
   }
 
   private async publishCommitFiles(repo: Repo, hash: string, requestedOffset: number, prefetched = false): Promise<void> {
-    const files = await this.filesForCommit(repo, hash);
+    const { files, message } = await this.detailsForCommit(repo, hash);
     if (this.store.snapshot?.root !== repo.root) return;
     const page = Math.floor(requestedOffset / COMMIT_FILE_PAGE_SIZE);
     const lastPage = Math.max(0, Math.ceil(files.length / COMMIT_FILE_PAGE_SIZE) - 1);
     const offset = Math.min(page, lastPage) * COMMIT_FILE_PAGE_SIZE;
     this.post({
       v: PROTOCOL_VERSION, type: "commitFiles", hash, repositoryRoot: repo.root,
-      files: files.slice(offset, offset + COMMIT_FILE_PAGE_SIZE), offset, total: files.length, prefetched,
+      files: files.slice(offset, offset + COMMIT_FILE_PAGE_SIZE), offset, total: files.length, prefetched, message,
     });
   }
 
   private async resolveChange(repo: Repo, target: ChangeTarget): Promise<ResolvedChange | undefined> {
     if (target.kind === "commit") {
-      const files = await this.filesForCommit(repo, target.hash);
+      const { files } = await this.detailsForCommit(repo, target.hash);
       const file = files.find((f) => f.path === target.path);
       return file && { kind: "commit", root: repo.root, hash: target.hash, file };
     }
@@ -404,7 +404,7 @@ export class GraphPanel {
     if (!this.ready) return;
     const budgets = cacheBudgets(vscode.workspace.getConfiguration("gitWorktreeGraph")
       .get<number>("cacheBudgetMiB", DEFAULT_CACHE_BUDGET_MIB));
-    this.commitFiles.resize(budgets.fileLists);
+    this.commitDetails.resize(budgets.fileLists);
     this.diffs.resize(budgets.previews);
     const id = ++this.refreshId;
     const repo = this.store.snapshot;

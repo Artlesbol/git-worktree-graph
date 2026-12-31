@@ -3,7 +3,7 @@ import type { DiffPreview, FileChange } from "../model/types";
 
 const MAX_BYTES = 48 * 1024;
 const MAX_LINES = 240;
-const PATCH_FLAGS = ["--no-ext-diff", "--no-textconv", "--no-color", "--unified=3"];
+const PATCH_FLAGS = ["--no-ext-diff", "--no-textconv", "--no-color", "--unified=0"];
 
 type PreviewTarget = { hash: string; path: string; origPath?: string } | FileChange;
 

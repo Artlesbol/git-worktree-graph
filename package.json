@@ -387,7 +387,7 @@
           "default": 3,
           "minimum": 1,
           "maximum": 16,
-          "description": "In-memory cache budget in MiB. At the default of 3 MiB, commit file lists use up to 2 MiB, inline diffs 512 KiB, and file pages in the graph 512 KiB. No disk cache is used."
+          "description": "In-memory cache budget in MiB. At the default of 3 MiB, commit details use up to 2 MiB, inline diffs 512 KiB, and file pages in the graph 512 KiB. No disk cache is used."
         }
       }
     }

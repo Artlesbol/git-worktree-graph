@@ -149,19 +149,29 @@ export async function loadGraph(
   return { ...page, hasMore };
 }
 
-export async function loadCommitFiles(
-  runner: GitRunner,
-  cwd: string,
-  hash: string,
-): Promise<NameStatus[]> {
+export interface CommitDetails {
+  message: string;
+  files: NameStatus[];
+}
+
+export async function loadCommitDetails(runner: GitRunner, cwd: string, hash: string): Promise<CommitDetails> {
   const out = await runner.text(cwd, [
     "show",
-    "--format=",
+    "--format=format:%B%x00",
     "--name-status",
     "-z",
     "-M",
     "--first-parent",
     hash,
   ]);
-  return parseNameStatusZ(out);
+  const delimiter = out.indexOf("\0");
+  if (delimiter < 0) return { message: out.trimEnd(), files: [] };
+  return {
+    message: out.slice(0, delimiter).trimEnd(),
+    files: parseNameStatusZ(out.slice(delimiter + 1)),
+  };
+}
+
+export async function loadCommitFiles(runner: GitRunner, cwd: string, hash: string): Promise<NameStatus[]> {
+  return (await loadCommitDetails(runner, cwd, hash)).files;
 }

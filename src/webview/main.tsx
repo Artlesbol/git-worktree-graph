@@ -38,7 +38,7 @@ const PALETTE = ["#4fc1ff", "#c586c0", "#dcdcaa", "#4ec9b0", "#ce9178", "#9cdcfe
 type State = Extract<HostMessage, { type: "state" }>;
 
 type Selection = { hash: string; worktreePath?: string };
-type CommitFilePage = { files: CommitFile[]; offset: number; total: number };
+type CommitFilePage = { files: CommitFile[]; offset: number; total: number; message?: string };
 
 const AREA: Record<FileChange["area"], string> = {
   staged: "Staged",
@@ -121,7 +121,7 @@ function App() {
         if (latestState.current?.repositoryRoot === m.repositoryRoot) applyFocus(m.focus, m.focusedChanges);
       } else if (m.type === "commitFiles") {
         const key = commitKey(m.repositoryRoot ?? latestState.current?.repositoryRoot, m.hash);
-        const page = { files: m.files, offset: m.offset ?? 0, total: m.total ?? m.files.length };
+        const page = { files: m.files, offset: m.offset ?? 0, total: m.total ?? m.files.length, message: m.message };
         if (!m.prefetched || !filePages.current.peek(key)) filePages.current.set(key, page);
         if (!m.prefetched) setActivePage({ key, page });
         updatePages((revision) => revision + 1);
@@ -435,10 +435,9 @@ function CommitCard({ row: { commit }, page }: { row: GraphRow; page?: CommitFil
   const requestPage = (offset: number) => send({ type: "commitFiles", hash: commit.hash, offset });
   return (
     <>
-      <div class="detail-header">
-        <strong>{commit.subject}</strong>
-        <span class="detail-meta"><code>{commit.hash.slice(0, 10)}</code> · {commit.author} · {commit.date.slice(0, 10)}</span>
-      </div>
+      {(page?.message || commit.subject) && (
+        <div class="commit-message" aria-label="Full commit message">{page?.message || commit.subject}</div>
+      )}
       <div class="detail-files">
         {page && <FilePreviews key={`${commit.hash}:${page.offset}`}
           files={page.files.map((file) => ({

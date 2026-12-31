@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GitRunner } from "../src/core";
 import { cleanup, git, makeRepo, write } from "./helpers";
-import { layoutGraph, loadGraph } from "../src/core/services/graph";
+import { layoutGraph, loadCommitDetails, loadGraph } from "../src/core/services/graph";
 import { Commit } from "../src/core/model/types";
 
 const c = (hash: string, ...parents: string[]): Commit => ({
@@ -96,6 +96,24 @@ describe("branch filters", () => {
       expect(both.rows.map((row) => row.commit.hash)).toEqual(expect.arrayContaining([first, second]));
       expect(both.rows.flatMap((row) => row.commit.refs).some((ref) => ref.kind === "remote")).toBe(false);
       expect(await loadGraph(runner, root, [], 30, undefined, { branchTips: [] })).toMatchObject({ rows: [] });
+    } finally {
+      cleanup(root);
+    }
+  });
+});
+
+describe("commit details", () => {
+  it("loads the complete multiline commit message with the changed files", async () => {
+    const root = makeRepo();
+    try {
+      write(root, "file name.txt", "contents");
+      git(root, "add", ".");
+      git(root, "commit", "-qm", "Subject line", "-m", "First body line\nSecond body line.", "-m", "Another paragraph.");
+      const hash = git(root, "rev-parse", "HEAD").trim();
+      expect(await loadCommitDetails(new GitRunner(), root, hash)).toEqual({
+        message: "Subject line\n\nFirst body line\nSecond body line.\n\nAnother paragraph.",
+        files: [{ status: "A", path: "file name.txt" }],
+      });
     } finally {
       cleanup(root);
     }
