@@ -63,7 +63,7 @@ export interface WorktreeChangePage {
 }
 
 export type ChangeTarget =
-  | { kind: "commit"; hash: string; path: string }
+  | { kind: "commit"; hash: string; path: string; worktreePath?: string }
   | { kind: "worktree"; worktreePath: string; path: string; area: ChangeArea };
 
 /** Host -> Webview */
@@ -162,7 +162,8 @@ function isChangeTarget(value: unknown): value is ChangeTarget {
   if (typeof value !== "object" || value === null) return false;
   const target = value as Record<string, unknown>;
   if (typeof target.path !== "string" || !target.path) return false;
-  if (target.kind === "commit") return typeof target.hash === "string" && hashPattern.test(target.hash);
+  if (target.kind === "commit") return typeof target.hash === "string" && hashPattern.test(target.hash) &&
+    (target.worktreePath === undefined || (typeof target.worktreePath === "string" && Boolean(target.worktreePath)));
   return target.kind === "worktree" && typeof target.worktreePath === "string" && Boolean(target.worktreePath) &&
     typeof target.area === "string" && changeAreas.includes(target.area);
 }

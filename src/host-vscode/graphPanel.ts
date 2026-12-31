@@ -18,7 +18,7 @@ import {
   parseWebviewMessage,
 } from "../protocol/messages";
 import { ByteLru, DEFAULT_CACHE_BUDGET_MIB, cacheBudgets } from "../protocol/memoryCache";
-import { openChange, openCommitFile, openCommitRevision, openWorktreeFile } from "./diff";
+import { commitCheckout, openChange, openCommitFile, openCommitWorkingFile, openWorktreeFile } from "./diff";
 
 type ResolvedChange =
   | { kind: "commit"; root: string; hash: string; file: CommitFile }
@@ -35,7 +35,7 @@ export class GraphPanel {
   private refreshId = 0;
   private pendingFocus?: GraphFocus;
   private history?: { repositoryRoot: string; focus: GraphFocus };
-  private displayed?: { repo: Repo; hashes: Set<string>; historyHead?: string };
+  private displayed?: { repo: Repo; parents: Map<string, string[]>; historyHead?: string };
   private readonly commitDetails = new ByteLru<CommitDetails>(DEFAULT_BUDGETS.fileLists, 24);
   private readonly pendingFiles = new Map<string, Promise<CommitDetails>>();
   private readonly diffs = new ByteLru<DiffPreview>(DEFAULT_BUDGETS.previews, 12);
@@ -221,7 +221,7 @@ export class GraphPanel {
           if (repo) await this.publishCommitFiles(repo, msg.hash, msg.offset ?? 0);
           break;
         case "prefetchCommit":
-          if (repo && this.displayed?.repo === repo && this.displayed.hashes.has(msg.hash) && this.prefetching < 2) {
+          if (repo && this.displayed?.repo === repo && this.displayed.parents.has(msg.hash) && this.prefetching < 2) {
             this.prefetching++;
             try {
               await this.publishCommitFiles(repo, msg.hash, 0, true);
@@ -237,11 +237,18 @@ export class GraphPanel {
           break;
         case "openChangedFile":
         case "openFileDiff": {
-          const target = repo ? await this.resolveChange(repo, msg.target) : undefined;
-          if (!target) break;
+          if (!repo) break;
+          const target = await this.resolveChange(repo, msg.target);
+          if (!target || this.store.snapshot?.root !== repo.root) break;
           if (target.kind === "commit") {
-            const open = msg.type === "openChangedFile" ? openCommitRevision : openCommitFile;
-            await open(target.root, target.hash, target.file);
+            if (msg.type === "openChangedFile") {
+              const view = this.displayed;
+              if (view?.repo.root !== repo.root || !view.parents.has(target.hash)) break;
+              const checkout = commitCheckout(repo.worktrees, target.hash, view.parents, msg.target.worktreePath);
+              await openCommitWorkingFile(target.root, target.hash, target.file, checkout);
+            } else {
+              await openCommitFile(target.root, target.hash, target.file);
+            }
           } else {
             const open = msg.type === "openChangedFile" ? openWorktreeFile : openChange;
             await open(target.root, target.change);
@@ -257,7 +264,7 @@ export class GraphPanel {
           break;
         }
         case "copyCommitId":
-          if (repo && this.displayed?.repo.root === repo.root && this.displayed.hashes.has(msg.hash)) {
+          if (repo && this.displayed?.repo.root === repo.root && this.displayed.parents.has(msg.hash)) {
             await vscode.env.clipboard.writeText(msg.hash);
             vscode.window.setStatusBarMessage("Commit ID copied", 2000);
           }
@@ -405,7 +412,7 @@ export class GraphPanel {
     const repo = this.store.snapshot;
     const view = this.displayed;
     if (this.ready && focus && repo && view?.repo === repo && !this.pendingFocus &&
-      (!view.historyHead || view.historyHead === focus.hash) && view.hashes.has(focus.hash)) {
+      (!view.historyHead || view.historyHead === focus.hash) && view.parents.has(focus.hash)) {
       this.post({
         v: PROTOCOL_VERSION, type: "focus", repositoryRoot: repo.root, focus,
         focusedChanges: focus.worktreePath ? this.worktreePage(repo, focus.worktreePath) : undefined,
@@ -448,7 +455,8 @@ export class GraphPanel {
         history = { repositoryRoot: repo.root, focus };
       }
       this.history = history;
-      this.displayed = { repo, hashes: new Set(page.rows.map((row) => row.commit.hash)), historyHead: history?.focus.hash };
+      const parents = new Map(page.rows.map(({ commit }) => [commit.hash, commit.parents]));
+      this.displayed = { repo, parents, historyHead: history?.focus.hash };
       this.pendingFocus = undefined;
       const worktrees: WorktreeSummary[] = repo.worktrees.map((w) => ({
         path: w.path,

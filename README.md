@@ -17,6 +17,8 @@ Drag a header divider to resize adjacent columns. Double-click the divider to re
 
 Click a commit to expand its details across the four columns beside the graph. The card shows the full message and both Git identities with timestamps. Identical author and committer details share a line. Each file shows its total additions and deletions, even when the inline diff is truncated. Git marks binary changes separately.
 
+**Open file** opens the current working copy in the editor and selects it in Explorer. Commit details opened from a worktree use that checkout. For other commits, the graph looks for the nearest checked-out branch in the displayed history. If the file is gone, the editor shows its read-only Git revision and Explorer selects the closest remaining folder in the workspace. **Open full diff** keeps the original revision comparison.
+
 ## Architecture
 
 ```

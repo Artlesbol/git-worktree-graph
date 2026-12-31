@@ -39,7 +39,7 @@ const PALETTE = ["#4fc1ff", "#c586c0", "#dcdcaa", "#4ec9b0", "#ce9178", "#9cdcfe
 
 type State = Extract<HostMessage, { type: "state" }>;
 
-type Selection = { hash: string; worktreePath?: string };
+type Selection = { hash: string; worktreePath?: string; commitWorktreePath?: string };
 type CommitFilePage = { files: CommitFile[]; offset: number; total: number; message?: string; people?: CommitPeople };
 
 const AREA: Record<FileChange["area"], string> = {
@@ -406,10 +406,13 @@ function App() {
                 {selectedWorktree ? (
                   <WorktreeCard worktree={selectedWorktree} details={changes?.path === selectedWorktree.path ? changes : undefined}
                     onBranchContext={showBranchMenu}
-                    onCommit={() => { setFocus(null); setSelection({ hash: selectedRow.commit.hash }); }}
+                    onCommit={() => {
+                      setFocus(null);
+                      setSelection({ hash: selectedRow.commit.hash, commitWorktreePath: selectedWorktree.path });
+                    }}
                   />
                 ) : (
-                  <CommitCard row={selectedRow} page={commitFiles} />
+                  <CommitCard row={selectedRow} page={commitFiles} worktreePath={selection?.commitWorktreePath} />
                 )}
               </section>
             </div>
@@ -463,7 +466,9 @@ function CommitByline({ author, committer }: CommitPeople) {
   );
 }
 
-function CommitCard({ row: { commit }, page }: { row: GraphRow; page?: CommitFilePage }) {
+function CommitCard({ row: { commit }, page, worktreePath }: {
+  row: GraphRow; page?: CommitFilePage; worktreePath?: string;
+}) {
   const requestPage = (offset: number) => send({ type: "commitFiles", hash: commit.hash, offset });
   return (
     <>
@@ -478,7 +483,7 @@ function CommitCard({ row: { commit }, page }: { row: GraphRow; page?: CommitFil
           files={page.files.map((file) => ({
             key: file.path, status: file.status, stats: file.stats,
             label: file.origPath ? `${file.origPath} → ${file.path}` : file.path,
-            target: { kind: "commit", hash: commit.hash, path: file.path },
+            target: { kind: "commit", hash: commit.hash, path: file.path, worktreePath },
           }))}
           onPreview={previewFile} onOpen={openFile}
         /> }

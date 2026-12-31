@@ -2,6 +2,17 @@ import { describe, expect, it } from "vitest";
 import { PROTOCOL_VERSION as v, parseWebviewMessage } from "../src/protocol/messages";
 
 describe("parseWebviewMessage", () => {
+  it("validates the optional checkout for a file opened from commit details", () => {
+    const target = { kind: "commit", hash: "a".repeat(40), path: "src/index.ts" };
+    const message = { v, type: "openChangedFile", target };
+    expect(parseWebviewMessage(message)).toEqual(message);
+    const linked = { ...message, target: { ...target, worktreePath: "/linked" } };
+    expect(parseWebviewMessage(linked)).toEqual(linked);
+    for (const worktreePath of ["", null, 123]) {
+      expect(parseWebviewMessage({ ...message, target: { ...target, worktreePath } })).toBeNull();
+    }
+  });
+
   it("keeps the exact local or remote branch name in a copy request", () => {
     const message = { v, type: "copyBranchName", kind: "local", name: "feat/嵌套/topic" };
     expect(parseWebviewMessage(message)).toEqual(message);

@@ -139,7 +139,8 @@ function ResizablePreview({ file, result, onOpen }: {
             <span class="patch-deletions">−{totals.removed}</span>
           </span>
         )}
-        <button type="button" class="text-action file-preview-action" onClick={() => onOpen(file.target, false)}>
+        <button type="button" class="text-action file-preview-action" onClick={() => onOpen(file.target, false)}
+          title="Open the working file in the editor and reveal it in Explorer">
           <PreviewIcon kind="file" /> Open file
         </button>
         <button type="button" class="text-action file-preview-action" onClick={() => onOpen(file.target, true)}>
