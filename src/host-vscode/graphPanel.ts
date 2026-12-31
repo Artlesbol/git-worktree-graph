@@ -312,14 +312,14 @@ export class GraphPanel {
   }
 
   private async publishCommitFiles(repo: Repo, hash: string, requestedOffset: number, prefetched = false): Promise<void> {
-    const { files, message } = await this.detailsForCommit(repo, hash);
+    const { files, message, people } = await this.detailsForCommit(repo, hash);
     if (this.store.snapshot?.root !== repo.root) return;
     const page = Math.floor(requestedOffset / COMMIT_FILE_PAGE_SIZE);
     const lastPage = Math.max(0, Math.ceil(files.length / COMMIT_FILE_PAGE_SIZE) - 1);
     const offset = Math.min(page, lastPage) * COMMIT_FILE_PAGE_SIZE;
     this.post({
       v: PROTOCOL_VERSION, type: "commitFiles", hash, repositoryRoot: repo.root,
-      files: files.slice(offset, offset + COMMIT_FILE_PAGE_SIZE), offset, total: files.length, prefetched, message,
+      files: files.slice(offset, offset + COMMIT_FILE_PAGE_SIZE), offset, total: files.length, prefetched, message, people,
     });
   }
 

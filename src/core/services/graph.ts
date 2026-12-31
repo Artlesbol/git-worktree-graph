@@ -8,7 +8,7 @@ import {
   refsToDecorations,
   REF_FORMAT,
 } from "../git/parsers";
-import { Commit, GraphEdge, GraphPage, GraphRow, Worktree } from "../model/types";
+import { Commit, CommitPeople, GraphEdge, GraphPage, GraphRow, Worktree } from "../model/types";
 
 const COLORS = 8;
 
@@ -151,13 +151,14 @@ export async function loadGraph(
 
 export interface CommitDetails {
   message: string;
+  people: CommitPeople;
   files: NameStatus[];
 }
 
 export async function loadCommitDetails(runner: GitRunner, cwd: string, hash: string): Promise<CommitDetails> {
   const out = await runner.text(cwd, [
     "show",
-    "--format=format:%B%x00",
+    "--format=format:%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI%x00%B%x00",
     "--raw",
     "--numstat",
     "--no-ext-diff",
@@ -169,11 +170,18 @@ export async function loadCommitDetails(runner: GitRunner, cwd: string, hash: st
     hash,
     "--",
   ]);
-  const delimiter = out.indexOf("\0");
-  if (delimiter < 0) return { message: out.trimEnd(), files: [] };
+  // Split only the fixed header, leaving the NUL-delimited file list intact.
+  const fields = out.split("\0", 7);
+  if (fields.length < 7) throw new Error("Incomplete commit details");
+  const [an, ae, ad, cn, ce, cd, message] = fields;
+  const filesStart = fields.reduce((offset, field) => offset + field.length + 1, 0);
   return {
-    message: out.slice(0, delimiter).trimEnd(),
-    files: parseNameStatusZ(out.slice(delimiter + 1)),
+    message: message.trimEnd(),
+    people: {
+      author: { name: an, email: ae, date: ad },
+      committer: { name: cn, email: ce, date: cd },
+    },
+    files: parseNameStatusZ(out.slice(filesStart)),
   };
 }
 

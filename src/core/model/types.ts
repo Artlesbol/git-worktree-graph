@@ -16,6 +16,17 @@ export interface DiffPreview {
 
 export type FileLineStats = { added: number; removed: number } | "binary";
 
+export interface CommitIdentity {
+  name: string;
+  email: string;
+  date: string;
+}
+
+export interface CommitPeople {
+  author: CommitIdentity;
+  committer: CommitIdentity;
+}
+
 export interface WorktreeStatus {
   changes: FileChange[];
   /** Number of distinct dirty paths. */

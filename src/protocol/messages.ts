@@ -1,4 +1,4 @@
-import type { Branch, ChangeArea, DiffPreview, FileChange, FileLineStats, GraphRow } from "../core/model/types";
+import type { Branch, ChangeArea, CommitPeople, DiffPreview, FileChange, FileLineStats, GraphRow } from "../core/model/types";
 
 export const PROTOCOL_VERSION = 1;
 export const COMMIT_FILE_PAGE_SIZE = 60;
@@ -82,7 +82,7 @@ export type HostMessage =
   | { v: number; type: "focus"; repositoryRoot: string; focus: GraphFocus; focusedChanges?: WorktreeChangePage }
   | {
       v: number; type: "commitFiles"; hash: string; files: CommitFile[];
-      repositoryRoot?: string; offset?: number; total?: number; prefetched?: boolean; message?: string;
+      repositoryRoot?: string; offset?: number; total?: number; prefetched?: boolean; message?: string; people?: CommitPeople;
     }
   | ({ v: number; type: "worktreeChanges" } & WorktreeChangePage)
   | { v: number; type: "fileDiff"; request: number; preview?: DiffPreview; error?: string }

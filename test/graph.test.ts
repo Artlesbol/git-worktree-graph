@@ -108,10 +108,15 @@ describe("commit details", () => {
     try {
       write(root, "file name.txt", "contents");
       git(root, "add", ".");
-      git(root, "commit", "-qm", "Subject line", "-m", "First body line\nSecond body line.", "-m", "Another paragraph.");
+      git(root, "commit", "--author=作者 Li <li@example.com>", "--date=2025-01-20T12:30:45+08:00",
+        "-qm", "Subject line", "-m", "First body line\nSecond body line.", "-m", "Another paragraph.");
       const hash = git(root, "rev-parse", "HEAD").trim();
       expect(await loadCommitDetails(new GitRunner(), root, hash)).toEqual({
         message: "Subject line\n\nFirst body line\nSecond body line.\n\nAnother paragraph.",
+        people: {
+          author: { name: "作者 Li", email: "li@example.com", date: "2025-01-20T12:30:45+08:00" },
+          committer: { name: "t", email: "t@example.com", date: git(root, "log", "-1", "--format=%cI").trim() },
+        },
         files: [{ status: "A", path: "file name.txt", stats: { added: 1, removed: 0 } }],
       });
     } finally {

@@ -194,15 +194,29 @@ button:disabled:hover { text-decoration: none; }
   text-overflow: ellipsis;
   color: var(--vscode-descriptionForeground);
 }
-.commit-message {
+.commit-header {
   flex: none;
-  max-height: min(170px, 30vh);
+  box-sizing: border-box;
+  max-height: min(190px, 27vh);
   padding: 7px 10px;
   overflow: auto;
-  white-space: pre-wrap;
+  white-space: normal;
   overflow-wrap: anywhere;
+}
+.commit-message {
+  white-space: pre-wrap;
   line-height: 1.4;
 }
+.commit-people {
+  margin-top: 4px;
+  font-size: 0.91em;
+  line-height: 1.55;
+  color: var(--vscode-descriptionForeground);
+}
+.commit-identity { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; }
+.identity-role { min-width: 10ch; font-weight: 500; }
+.identity-name { color: color-mix(in srgb, var(--vscode-foreground) 50%, var(--vscode-descriptionForeground)); }
+.commit-identity time { font-variant-numeric: tabular-nums; }
 .detail-files {
   min-height: 0;
   overflow: auto;

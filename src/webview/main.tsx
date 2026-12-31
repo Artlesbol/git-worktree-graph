@@ -1,7 +1,7 @@
 import { render } from "preact";
 import { memo } from "preact/compat";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { FileChange, GraphEdge, GraphRow } from "../core/model/types";
+import type { CommitIdentity, CommitPeople, FileChange, GraphEdge, GraphRow } from "../core/model/types";
 import {
   COMMIT_FILE_PAGE_SIZE,
   DEFAULT_BRANCH_PREFERENCES,
@@ -38,7 +38,7 @@ const PALETTE = ["#4fc1ff", "#c586c0", "#dcdcaa", "#4ec9b0", "#ce9178", "#9cdcfe
 type State = Extract<HostMessage, { type: "state" }>;
 
 type Selection = { hash: string; worktreePath?: string };
-type CommitFilePage = { files: CommitFile[]; offset: number; total: number; message?: string };
+type CommitFilePage = { files: CommitFile[]; offset: number; total: number; message?: string; people?: CommitPeople };
 
 const AREA: Record<FileChange["area"], string> = {
   staged: "Staged",
@@ -121,7 +121,7 @@ function App() {
         if (latestState.current?.repositoryRoot === m.repositoryRoot) applyFocus(m.focus, m.focusedChanges);
       } else if (m.type === "commitFiles") {
         const key = commitKey(m.repositoryRoot ?? latestState.current?.repositoryRoot, m.hash);
-        const page = { files: m.files, offset: m.offset ?? 0, total: m.total ?? m.files.length, message: m.message };
+        const page = { files: m.files, offset: m.offset ?? 0, total: m.total ?? m.files.length, message: m.message, people: m.people };
         if (!m.prefetched || !filePages.current.peek(key)) filePages.current.set(key, page);
         if (!m.prefetched) setActivePage({ key, page });
         updatePages((revision) => revision + 1);
@@ -431,13 +431,35 @@ function worktreeStatus(wt: WorktreeSummary): string {
   return wt.prunable ? "Stale worktree" : wt.dirty ? changedFiles(wt.dirty) : "Clean";
 }
 
+function CommitByline({ author, committer }: CommitPeople) {
+  const same = author.name === committer.name && author.email === committer.email && author.date === committer.date;
+  const identity = (role: string, person: CommitIdentity) => (
+    <div class="commit-identity">
+      <span class="identity-role">{role}</span>
+      <span class="identity-name">{person.name}{person.email && ` <${person.email}>`}</span>
+      <time dateTime={person.date} title={person.date}>
+        {person.date.replace("T", " ").replace(/([+-]\d\d:\d\d)$/, " $1")}
+      </time>
+    </div>
+  );
+  return (
+    <div class="commit-people">
+      {identity(same ? "Author & Committer" : "Author", author)}
+      {!same && identity("Committer", committer)}
+    </div>
+  );
+}
+
 function CommitCard({ row: { commit }, page }: { row: GraphRow; page?: CommitFilePage }) {
   const requestPage = (offset: number) => send({ type: "commitFiles", hash: commit.hash, offset });
   return (
     <>
-      {(page?.message || commit.subject) && (
-        <div class="commit-message" aria-label="Full commit message">{page?.message || commit.subject}</div>
-      )}
+      <div class="commit-header">
+        {(page?.message || commit.subject) && (
+          <div class="commit-message" aria-label="Full commit message">{page?.message || commit.subject}</div>
+        )}
+        {page?.people && <CommitByline {...page.people} />}
+      </div>
       <div class="detail-files">
         {page && <FilePreviews key={`${commit.hash}:${page.offset}`}
           files={page.files.map((file) => ({
