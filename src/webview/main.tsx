@@ -128,14 +128,14 @@ function App() {
         ref={listRef}
         onScroll={(e) => setScrollTop((e.currentTarget as HTMLDivElement).scrollTop)}
       >
-        <div style={{ height: rows.length * ROW_H + (state?.hasMore ? 40 : 0), position: "relative" }}>
+        <div style={{ height: `${rows.length * ROW_H + (state?.hasMore ? 40 : 0)}px`, position: "relative" }}>
           {rows.slice(first, last).map((row, i) => {
             const idx = first + i;
             return (
               <div
                 key={row.commit.hash}
                 class={`row ${selected === row.commit.hash ? "sel" : ""}`}
-                style={{ top: idx * ROW_H, height: ROW_H }}
+                style={{ top: `${idx * ROW_H}px`, height: `${ROW_H}px` }}
                 onClick={() => select(row.commit.hash)}
               >
                 <GraphCell row={row} width={graphW} />
@@ -167,7 +167,7 @@ function App() {
             );
           })}
           {state?.hasMore && (
-            <button class="more" style={{ top: rows.length * ROW_H }} onClick={() => send({ type: "loadMore" })}>
+            <button class="more" style={{ top: `${rows.length * ROW_H}px` }} onClick={() => send({ type: "loadMore" })}>
               Load more commits
             </button>
           )}
