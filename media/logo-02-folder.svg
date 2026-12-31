@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">Git Worktree Graph — Folder</title>
+  <desc id="desc">A blue Git branch cut into the face of a white worktree folder.</desc>
+  <rect id="background" width="1024" height="1024" fill="#1063ED"/>
+  <path id="tab" fill="#93D8FF" d="M152 332q0-90 90-90h134q35 0 61 25l37 36q19 19 49 19h259q90 0 90 90v180H152Z"/>
+  <path id="folder" fill="#FFFFFF" d="M152 400h301q32 0 54-22l25-25q30-31 73-31h177q90 0 90 90v284q0 92-92 92H244q-92 0-92-92Z"/>
+  <g id="graph" fill="#1063ED">
+    <path d="M378 496h56v176h-56Z"/>
+    <path d="M378 666c0-152 224-91 224-181v-28h56v28c0 156-224 89-224 181Z"/>
+    <circle cx="406" cy="496" r="57"/>
+    <circle cx="630" cy="457" r="57"/>
+    <circle cx="406" cy="674" r="57"/>
+  </g>
+</svg>

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">Git Worktree Graph — Worktree</title>
+  <desc id="desc">A continuous letter W linking three commit nodes.</desc>
+  <rect id="background" width="1024" height="1024" fill="#F44F31"/>
+  <path id="worktree" fill="#FFFAEF" d="M184 332l100-32 90 297q7 23 16 0l70-182q13-37 52-37t52 37l70 182q9 23 16 0l90-297 100 32-132 420q-14 44-62 44-46 0-62-44l-64-171q-8-22-16 0l-64 171q-16 44-62 44-48 0-62-44Z"/>
+  <g id="commits">
+    <circle cx="234" cy="316" r="94" fill="#FFFAEF"/>
+    <circle cx="790" cy="316" r="94" fill="#FFFAEF"/>
+    <circle cx="512" cy="414" r="94" fill="#FFDC86"/>
+    <circle cx="512" cy="414" r="38" fill="#F44F31"/>
+  </g>
+</svg>

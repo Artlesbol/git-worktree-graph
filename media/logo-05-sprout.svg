@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">Git Worktree Graph — Sprout</title>
+  <desc id="desc">Three leaves grow from a common Git commit, with branches forming their veins.</desc>
+  <rect id="background" width="1024" height="1024" fill="#E1F8DC"/>
+  <g id="leaves">
+    <path fill="#008462" d="M485 167q27-26 54 0c121 114 121 231-27 355-148-124-148-241-27-355Z"/>
+    <path fill="#18B778" d="M145 408q0-33 33-33c198 0 304 91 304 288-218 0-337-91-337-255Z"/>
+    <path fill="#009580" d="M879 408q0-33-33-33c-198 0-304 91-304 288 218 0 337-91 337-255Z"/>
+  </g>
+  <g id="branches" fill="#073E3A">
+    <rect x="482" y="320" width="60" height="468" rx="30"/>
+    <path d="M540 748c0-110-103-144-206-241a30 30 0 0 0-42 43c109 102 188 124 188 198Z"/>
+    <path d="M484 748c0-110 103-144 206-241a30 30 0 0 1 42 43C623 652 544 674 544 748Z"/>
+    <circle cx="512" cy="344" r="53"/>
+    <circle cx="312" cy="526" r="53"/>
+    <circle cx="712" cy="526" r="53"/>
+    <circle cx="512" cy="780" r="90"/>
+    <circle cx="512" cy="780" r="36" fill="#E1F8DC"/>
+  </g>
+</svg>

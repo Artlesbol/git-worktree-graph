@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">Git Worktree Graph — Grove</title>
+  <desc id="desc">Three worktree folders on branches that share a single commit.</desc>
+  <rect id="background" width="1024" height="1024" fill="#14243B"/>
+  <g id="branches">
+    <path fill="#6CABFF" d="M224 408h64v54c0 86 138 72 224 176v98h-32c0-133-256-89-256-274Z"/>
+    <path fill="#FFAB78" d="M800 408h-64v54c0 86-138 72-224 176v98h32c0-133 256-89 256-274Z"/>
+    <path fill="#65EBC1" d="M480 304h64v472h-64Z"/>
+  </g>
+  <g id="worktrees">
+    <path fill="#6CABFF" d="M152 320q0-32 32-32h42q14 0 24 10l17 17q7 7 19 7h42q32 0 32 32v76q0 32-32 32H184q-32 0-32-32Z"/>
+    <path fill="#65EBC1" d="M408 216q0-32 32-32h42q14 0 24 10l17 17q7 7 19 7h42q32 0 32 32v76q0 32-32 32H440q-32 0-32-32Z"/>
+    <path fill="#FFAB78" d="M664 320q0-32 32-32h42q14 0 24 10l17 17q7 7 19 7h42q32 0 32 32v76q0 32-32 32H696q-32 0-32-32Z"/>
+  </g>
+  <g id="commit">
+    <circle cx="512" cy="770" r="86" fill="#65EBC1"/>
+    <circle cx="512" cy="770" r="35" fill="#14243B"/>
+  </g>
+</svg>
