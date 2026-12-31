@@ -1,0 +1,58 @@
+{
+  "name": "git-worktree-graph",
+  "displayName": "Git Worktree Graph",
+  "description": "Git graph that marks branches with worktrees, and lets you inspect and edit those worktree changes.",
+  "version": "0.0.1",
+  "publisher": "Artlesbol",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Artlesbol/git-worktree-graph.git"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "SCM",
+    "Other"
+  ],
+  "activationEvents": [
+    "onCommand:gitWorktreeGraph.open"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "gitWorktreeGraph.open",
+        "title": "Open Git Worktree Graph",
+        "category": "Git Worktree Graph"
+      },
+      {
+        "command": "gitWorktreeGraph.refresh",
+        "title": "Refresh Git Worktree Graph",
+        "category": "Git Worktree Graph"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "gitWorktreeGraph.open"
+        },
+        {
+          "command": "gitWorktreeGraph.refresh"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "check": "tsc -p ./ --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.9.3"
+  }
+}
