@@ -56,7 +56,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     },
   );
 
-  const worktreesProvider = new WorktreesProvider(store);
+  const worktreesProvider = new WorktreesProvider(store, context.extensionUri);
   const worktreesView = vscode.window.createTreeView("gitWorktreeGraph.worktrees", {
     treeDataProvider: worktreesProvider,
   });

@@ -44,6 +44,12 @@ export function worktreeLabel(wt: Worktree): string {
   return wt.isMain ? `${path.basename(wt.path)} (main)` : path.basename(wt.path);
 }
 
+function worktreeIcon(wt: Worktree): vscode.ThemeIcon {
+  if (wt.prunable) return new vscode.ThemeIcon("warning");
+  if (wt.locked) return new vscode.ThemeIcon("lock");
+  return new vscode.ThemeIcon(wt.isMain ? "git-commit" : "git-branch");
+}
+
 abstract class BaseProvider<T> implements vscode.TreeDataProvider<T> {
   protected readonly emitter = new vscode.EventEmitter<T | undefined>();
   readonly onDidChangeTreeData = this.emitter.event;
@@ -55,9 +61,18 @@ abstract class BaseProvider<T> implements vscode.TreeDataProvider<T> {
 }
 
 export class WorktreesProvider extends BaseProvider<WtNode> {
+  private readonly repositoryIcon: { light: vscode.Uri; dark: vscode.Uri };
   private source?: readonly Repo[];
   private repositories: RepositoryNode[] = [];
   private worktreeNodes = new Map<string, { node: WorktreeNode; parent: RepositoryNode }>();
+
+  constructor(store: RepoStore, extensionUri: vscode.Uri) {
+    super(store);
+    this.repositoryIcon = {
+      light: vscode.Uri.joinPath(extensionUri, "media", "folder-git-light.svg"),
+      dark: vscode.Uri.joinPath(extensionUri, "media", "folder-git-dark.svg"),
+    };
+  }
 
   private syncNodes(): void {
     const repos = this.store.repositories;
@@ -112,7 +127,7 @@ export class WorktreesProvider extends BaseProvider<WtNode> {
       item.id = `repo:${repo.root}`;
       const count = repo.worktrees.length;
       item.description = `${count} worktree${count === 1 ? "" : "s"}${dirty ? ` · ${dirty} dirty` : ""}`;
-      item.iconPath = new vscode.ThemeIcon("repo");
+      item.iconPath = this.repositoryIcon;
       item.tooltip = repo.root;
       return item;
     }
@@ -128,9 +143,7 @@ export class WorktreesProvider extends BaseProvider<WtNode> {
         ? `${wt.status.ahead ? ` ↑${wt.status.ahead}` : ""}${wt.status.behind ? ` ↓${wt.status.behind}` : ""}`
         : "";
       item.description = `${ref}${dirty ? ` · ${dirty} changed` : ""}${sync}${wt.locked ? " · locked" : ""}${wt.prunable ? " · stale" : ""}${wt.status?.mergeHead ? " · merging" : ""}`;
-      item.iconPath = new vscode.ThemeIcon(
-        wt.prunable ? "warning" : wt.locked ? "lock" : wt.isMain ? "repo" : "git-branch",
-      );
+      item.iconPath = worktreeIcon(wt);
       item.tooltip = new vscode.MarkdownString(
         `**${wt.path}**\n\n${ref}${wt.lockReason ? `\n\nlocked: ${wt.lockReason}` : ""}${wt.prunableReason ? `\n\n${wt.prunableReason}` : ""}`,
       );
@@ -266,7 +279,7 @@ export class AgentsProvider extends BaseProvider<AgentsNode> {
       );
       item.id = `ag-wt:${node.wt.path}`;
       item.description = node.docs.length ? `${node.docs.length} file(s)` : "no AGENTS.md";
-      item.iconPath = new vscode.ThemeIcon(node.docs.length ? "repo" : "warning");
+      item.iconPath = node.docs.length ? worktreeIcon(node.wt) : new vscode.ThemeIcon("warning");
       return item;
     }
     const d = node.doc;
