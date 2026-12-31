@@ -13,9 +13,20 @@ import { Commit, GraphEdge, GraphPage, GraphRow, Worktree } from "../model/types
 const COLORS = 8;
 
 /** Pure lane assignment. Input must be in topological (children-first) order. */
-export function layoutGraph(commits: Commit[], worktrees: Worktree[] = []): GraphPage {
+export function layoutGraph(
+  commits: Commit[],
+  worktrees: Worktree[] = [],
+  trunkHead: string | undefined = commits[0]?.hash,
+): GraphPage {
   const lanes: Array<{ hash: string; color: number } | null> = [];
+  const trunk = new Set<string>();
+  const commitsByHash = new Map(commits.map((commit) => [commit.hash, commit]));
+  for (let hash: string | undefined = trunkHead; hash && !trunk.has(hash); hash = commitsByHash.get(hash)?.parents[0]) {
+    trunk.add(hash);
+  }
+  // Keep blue for the trunk even when a newer branch is traversed first.
   let nextColor = 0;
+  const branchColor = () => 1 + (nextColor++ % (COLORS - 1));
   let maxLanes = 0;
   const headsByHash = new Map<string, string[]>();
   for (const wt of worktrees) {
@@ -39,15 +50,10 @@ export function layoutGraph(commits: Commit[], worktrees: Worktree[] = []): Grap
         incoming.push(i);
       }
     });
-    let lane: number;
-    let color: number;
-    if (incoming.length > 0) {
-      lane = incoming[0];
-      color = lanes[lane]!.color;
-    } else {
-      lane = freeSlot();
-      color = nextColor++ % COLORS;
-    }
+    const isTrunk = trunk.has(commit.hash);
+    const trunkLane = isTrunk ? incoming.find((i) => lanes[i]?.color === 0) : undefined;
+    const lane = trunkLane ?? incoming[0] ?? freeSlot();
+    const color = isTrunk ? 0 : lanes[lane]?.color ?? branchColor();
 
     // Lines coming into this node from above, and vertical pass-throughs.
     lanes.forEach((l, i) => {
@@ -70,7 +76,7 @@ export function layoutGraph(commits: Commit[], worktrees: Worktree[] = []): Grap
     commit.parents.forEach((parent, idx) => {
       const existing = lanes.findIndex((l) => l?.hash === parent);
       if (existing !== -1) {
-        edges.push({ from: lane, to: existing, kind: "out", color: lanes[existing]!.color });
+        edges.push({ from: lane, to: existing, kind: "out", color: idx === 0 ? color : lanes[existing]!.color });
         return;
       }
       let target: number;
@@ -80,7 +86,7 @@ export function layoutGraph(commits: Commit[], worktrees: Worktree[] = []): Grap
         pColor = color;
       } else {
         target = freeSlot();
-        pColor = nextColor++ % COLORS;
+        pColor = branchColor();
       }
       lanes[target] = { hash: parent, color: pColor };
       edges.push({ from: lane, to: target, kind: "out", color: pColor });
@@ -132,7 +138,10 @@ export async function loadGraph(
   ]);
   const commits = parseLog(out, decorations);
   const hasMore = commits.length > limit;
-  const page = layoutGraph(commits.slice(0, limit), worktrees);
+  const trunkHead = ["refs/remotes/origin/HEAD", "refs/heads/main", "refs/heads/master"]
+    .map((name) => refs.find((ref) => ref.refname === name)?.tip)
+    .find(Boolean) ?? worktrees.find((wt) => wt.isMain)?.head;
+  const page = layoutGraph(commits.slice(0, limit), worktrees, trunkHead);
   return { ...page, hasMore };
 }
 

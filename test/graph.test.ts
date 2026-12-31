@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { layoutGraph } from "../src/core/services/graph";
+import { GitRunner } from "../src/core";
+import { cleanup, git, makeRepo, write } from "./helpers";
+import { layoutGraph, loadGraph } from "../src/core/services/graph";
 import { Commit } from "../src/core/model/types";
 
 const c = (hash: string, ...parents: string[]): Commit => ({
@@ -28,9 +30,41 @@ describe("layoutGraph", () => {
     expect(bRow.edges.find((e) => e.kind === "out")).toMatchObject({ from: 0, to: 1 });
   });
 
+  it("keeps a newer diverging branch distinct from the trunk through the join", () => {
+    const page = layoutGraph([c("feature", "feature-parent"), c("main", "base"),
+      c("feature-parent", "base"), c("base")], [], "main");
+    const [feature, main, featureParent, base] = page.rows;
+    expect(feature.color).not.toBe(main.color);
+    expect(featureParent.color).toBe(feature.color);
+    expect(featureParent.edges.find((edge) => edge.kind === "out")?.color).toBe(feature.color);
+    expect(base.color).toBe(main.color);
+    expect(base.lane).toBe(main.lane);
+  });
+
   it("marks commits that are worktree HEADs", () => {
     const wt = { path: "/w", head: "a" } as never;
     const page = layoutGraph([c("b", "a"), c("a")], [wt]);
     expect(page.rows[1].worktreeHeads).toEqual(["/w"]);
+  });
+});
+
+describe("focused graph history", () => {
+  it("starts from an older branch tip outside the visible page", async () => {
+    const root = makeRepo();
+    try {
+      const oldTip = git(root, "rev-parse", "HEAD").trim();
+      git(root, "branch", "older");
+      write(root, "README.md", "new content");
+      git(root, "commit", "-qam", "new main tip");
+      const runner = new GitRunner();
+      const page = await loadGraph(runner, root, [], 1);
+      expect(page.hasMore).toBe(true);
+      expect(page.rows[0].commit.hash).not.toBe(oldTip);
+      const focused = await loadGraph(runner, root, [], 1, oldTip);
+      expect(focused.rows[0].commit.hash).toBe(oldTip);
+      expect(focused.rows[0].commit.refs).toContainEqual({ kind: "branch", name: "older" });
+    } finally {
+      cleanup(root);
+    }
   });
 });

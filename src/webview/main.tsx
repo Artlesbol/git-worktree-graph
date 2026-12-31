@@ -181,7 +181,7 @@ function App() {
           )}
         </div>
         {Boolean(state?.branches?.length) && (
-          <BranchPicker branches={state?.branches ?? []}
+          <BranchPicker key={repositoryRoot} branches={state?.branches ?? []}
             onSelect={(branch) => send({ type: "focusBranch", name: branch.name, kind: branch.kind })}
           />
         )}
@@ -358,7 +358,12 @@ function WorktreeCard({ worktree: wt, details, onCommit }: {
 const laneX = (lane: number) => lane * LANE_W + LANE_W / 2 + 2;
 
 function LaneContinuation({ row, width }: { row: GraphRow; width: number }) {
-  const outgoing = new Map(row.edges.filter((e) => e.kind !== "in").map((e) => [e.to, e.color]));
+  const outgoing = new Map<number, number>();
+  for (const edge of row.edges) {
+    if (edge.kind === "pass" || (edge.kind === "out" && !outgoing.has(edge.to))) {
+      outgoing.set(edge.to, edge.color);
+    }
+  }
   return (
     <div class="detail-gutter" style={{ width: `${width}px` }} aria-hidden="true">
       <svg width={width} height="100%">
