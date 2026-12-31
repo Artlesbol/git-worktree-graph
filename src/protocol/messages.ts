@@ -1,6 +1,7 @@
 import type { Branch, ChangeArea, FileChange, GraphRow } from "../core/model/types";
 
 export const PROTOCOL_VERSION = 1;
+export const COMMIT_FILE_PAGE_SIZE = 60;
 
 export interface WorktreeSummary {
   path: string;
@@ -32,6 +33,12 @@ export interface CommitFile {
   origPath?: string;
 }
 
+export interface WorktreeChangePage {
+  path: string;
+  changes: FileChange[];
+  total: number;
+}
+
 /** Host -> Webview */
 export type HostMessage =
   | {
@@ -49,10 +56,15 @@ export type HostMessage =
       hasMore: boolean;
       focusHash?: string;
       focus?: GraphFocus;
+      focusedChanges?: WorktreeChangePage;
       historyLabel?: string;
     }
-  | { v: number; type: "commitFiles"; hash: string; files: CommitFile[]; repositoryRoot?: string }
-  | { v: number; type: "worktreeChanges"; path: string; changes: FileChange[]; total: number }
+  | { v: number; type: "focus"; repositoryRoot: string; focus: GraphFocus; focusedChanges?: WorktreeChangePage }
+  | {
+      v: number; type: "commitFiles"; hash: string; files: CommitFile[];
+      repositoryRoot?: string; offset?: number; total?: number;
+    }
+  | ({ v: number; type: "worktreeChanges" } & WorktreeChangePage)
   | { v: number; type: "error"; message: string };
 
 /** Webview -> Host */
@@ -61,7 +73,7 @@ export type WebviewMessage =
   | { v: number; type: "refresh" }
   | { v: number; type: "selectRepository"; path: string }
   | { v: number; type: "loadMore" }
-  | { v: number; type: "commitFiles"; hash: string }
+  | { v: number; type: "commitFiles"; hash: string; offset?: number }
   | { v: number; type: "openCommitFile"; hash: string; file: CommitFile }
   | { v: number; type: "revealWorktree"; path: string }
   | { v: number; type: "focusWorktree"; path: string }
@@ -103,6 +115,10 @@ export function parseWebviewMessage(value: unknown): WebviewMessage | null {
     return null;
   }
   if ((m.type === "commitFiles" || m.type === "openCommitFile") && !/^[0-9a-f]{7,64}$/.test(String(m.hash))) {
+    return null;
+  }
+  if (m.type === "commitFiles" && m.offset !== undefined &&
+    (typeof m.offset !== "number" || !Number.isSafeInteger(m.offset) || m.offset < 0)) {
     return null;
   }
   if (["revealWorktree", "openWorktreeWindow", "selectRepository", "focusWorktree",

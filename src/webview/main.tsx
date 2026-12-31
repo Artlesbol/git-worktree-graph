@@ -1,12 +1,15 @@
 import { render } from "preact";
+import { memo } from "preact/compat";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { FileChange, GraphEdge, GraphRow } from "../core/model/types";
 import {
+  COMMIT_FILE_PAGE_SIZE,
   CommitFile,
   GraphFocus,
   HostMessage,
   PROTOCOL_VERSION,
   WebviewMessage,
+  WorktreeChangePage,
   WorktreeSummary,
 } from "../protocol/messages";
 import { BranchPicker } from "./branchPicker";
@@ -29,7 +32,7 @@ const PALETTE = ["#4fc1ff", "#c586c0", "#dcdcaa", "#4ec9b0", "#ce9178", "#9cdcfe
 type State = Extract<HostMessage, { type: "state" }>;
 
 type Selection = { hash: string; worktreePath?: string };
-type WorktreeDetails = Extract<HostMessage, { type: "worktreeChanges" }>;
+type CommitFilePage = { files: CommitFile[]; offset: number; total: number };
 
 const AREA: Record<FileChange["area"], string> = {
   staged: "Staged",
@@ -43,14 +46,15 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [focus, setFocus] = useState<GraphFocus | null>(null);
-  const [files, setFiles] = useState<Record<string, CommitFile[]>>({});
-  const [changes, setChanges] = useState<Record<string, WorktreeDetails>>({});
+  const [files, setFiles] = useState<Record<string, CommitFilePage>>({});
+  const [changes, setChanges] = useState<Record<string, WorktreeChangePage>>({});
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(600);
   const [detailHeight, setDetailHeight] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const detailRef = useRef<HTMLDivElement>(null);
-  const currentRoot = useRef<string | undefined>(undefined);
+  const latestState = useRef<State | null>(null);
+  const worktreeRequested = useRef<{ path: string; snapshot: State | null } | undefined>(undefined);
 
   const repositoryRoot = state?.repositoryRoot;
   const repositories = state?.repositories ?? [];
@@ -61,7 +65,7 @@ function App() {
   );
   const selectedWorktree = selection?.worktreePath ? wtByPath.get(selection.worktreePath) : undefined;
   const selectedHash = selectedWorktree?.head ?? selection?.hash;
-  const expandedIndex = rows.findIndex((row) => row.commit.hash === selectedHash);
+  const expandedIndex = useMemo(() => rows.findIndex((row) => row.commit.hash === selectedHash), [rows, selectedHash]);
   const selectedRow = rows[expandedIndex];
   const layout = rowLayout(ROW_H, expandedIndex, detailHeight);
   const first = Math.max(0, layout.indexAt(scrollTop) - 10);
@@ -69,27 +73,35 @@ function App() {
   const graphW = Math.max(52, (state?.laneCount ?? 1) * LANE_W + 8);
 
   useEffect(() => {
+    const applyFocus = (requested: GraphFocus, details?: WorktreeChangePage) => {
+      if (details) {
+        worktreeRequested.current = { path: details.path, snapshot: latestState.current };
+        setChanges((current) => ({ ...current, [details.path]: details }));
+      }
+      setSelection({ hash: requested.hash, worktreePath: requested.worktreePath });
+      setFocus(requested);
+    };
     const onMessage = (e: MessageEvent<HostMessage>) => {
       const m = e.data;
       if (m?.v !== PROTOCOL_VERSION) return;
       if (m.type === "state") {
         setError(null);
-        if (currentRoot.current !== m.repositoryRoot) {
-          currentRoot.current = m.repositoryRoot;
+        if (latestState.current?.repositoryRoot !== m.repositoryRoot) {
           setSelection(null);
           setFocus(null);
           listRef.current?.scrollTo({ top: 0 });
           setScrollTop(0);
         }
+        latestState.current = m;
         setState(m);
         const requested = m.focus ?? (m.focusHash ? { hash: m.focusHash, label: m.focusHash } : undefined);
-        if (requested) {
-          setSelection({ hash: requested.hash, worktreePath: requested.worktreePath });
-          setFocus(requested);
-        }
+        if (requested) applyFocus(requested, m.focusedChanges);
+      } else if (m.type === "focus") {
+        if (latestState.current?.repositoryRoot === m.repositoryRoot) applyFocus(m.focus, m.focusedChanges);
       } else if (m.type === "commitFiles") {
-        const key = commitKey(m.repositoryRoot ?? currentRoot.current, m.hash);
-        setFiles((current) => ({ ...current, [key]: m.files }));
+        const key = commitKey(m.repositoryRoot ?? latestState.current?.repositoryRoot, m.hash);
+        const page = { files: m.files, offset: m.offset ?? 0, total: m.total ?? m.files.length };
+        setFiles((current) => ({ ...current, [key]: page }));
       } else if (m.type === "worktreeChanges") {
         setChanges((current) => ({ ...current, [m.path]: m }));
       } else if (m.type === "error") {
@@ -135,9 +147,11 @@ function App() {
   }, [selectedHash, expandedIndex, selectedWorktree, commitFiles, repositoryRoot]);
 
   useEffect(() => {
-    if (selectedWorktree?.dirty) {
-      send({ type: "worktreeChanges", path: selectedWorktree.path });
-    }
+    if (!selectedWorktree?.dirty) return;
+    const path = selectedWorktree.path;
+    if (worktreeRequested.current?.path === path && worktreeRequested.current.snapshot === state) return;
+    worktreeRequested.current = { path, snapshot: state };
+    send({ type: "worktreeChanges", path });
   }, [state, selectedWorktree?.path]);
 
   const selectCommit = (row: GraphRow, index: number) => {
@@ -224,6 +238,7 @@ function App() {
                 key={wt.path}
                 class={`badge wt-badge ${wt.dirty ? "wt-dirty" : ""}`}
                 aria-pressed={selectedWorktree?.path === wt.path}
+                aria-label={`${branch ?? wt.name}, worktree, ${worktreeStatus(wt)}`}
                 title={`${wt.path} · ${worktreeStatus(wt)}`}
                 onClick={(e) => { e.stopPropagation(); focusWorktree(wt.path); }}
               >
@@ -272,7 +287,7 @@ function App() {
                     onCommit={() => { setFocus(null); setSelection({ hash: selectedRow.commit.hash }); }}
                   />
                 ) : (
-                  <CommitCard row={selectedRow} files={commitFiles} />
+                  <CommitCard row={selectedRow} page={commitFiles} />
                 )}
               </section>
             </div>
@@ -306,7 +321,8 @@ function worktreeStatus(wt: WorktreeSummary): string {
   return wt.prunable ? "Stale worktree" : wt.dirty ? changedFiles(wt.dirty) : "Clean";
 }
 
-function CommitCard({ row: { commit }, files }: { row: GraphRow; files?: CommitFile[] }) {
+function CommitCard({ row: { commit }, page }: { row: GraphRow; page?: CommitFilePage }) {
+  const requestPage = (offset: number) => send({ type: "commitFiles", hash: commit.hash, offset });
   return (
     <>
       <div class="detail-header">
@@ -314,7 +330,7 @@ function CommitCard({ row: { commit }, files }: { row: GraphRow; files?: CommitF
         <span class="detail-meta"><code>{commit.hash.slice(0, 10)}</code> · {commit.author} · {commit.date.slice(0, 10)}</span>
       </div>
       <div class="detail-files">
-        {files?.map((file) => (
+        {page?.files.map((file) => (
           <button type="button" key={file.path} class="file"
             onClick={() => send({ type: "openCommitFile", hash: commit.hash, file })}
           >
@@ -322,16 +338,27 @@ function CommitCard({ row: { commit }, files }: { row: GraphRow; files?: CommitF
             <span class="file-path" title={file.path}>{file.origPath ? `${file.origPath} → ` : ""}{file.path}</span>
           </button>
         ))}
-        {!files && <div class="muted">Loading changed files…</div>}
-        {files?.length === 0 && <div class="muted">No changed files in this commit.</div>}
+        {!page && <div class="muted">Loading changed files…</div>}
+        {page?.total === 0 && <div class="muted">No changed files in this commit.</div>}
       </div>
+      {page && page.total > COMMIT_FILE_PAGE_SIZE && (
+        <div class="detail-pagination">
+          <span aria-live="polite">{page.offset + 1}–{page.offset + page.files.length} of {page.total} files</span>
+          <button type="button" class="text-action" disabled={page.offset === 0}
+            onClick={() => requestPage(Math.max(0, page.offset - COMMIT_FILE_PAGE_SIZE))}
+          >Previous</button>
+          <button type="button" class="text-action" disabled={page.offset + page.files.length >= page.total}
+            onClick={() => requestPage(page.offset + COMMIT_FILE_PAGE_SIZE)}
+          >Next</button>
+        </div>
+      )}
     </>
   );
 }
 
 function WorktreeCard({ worktree: wt, details, onCommit }: {
   worktree: WorktreeSummary;
-  details?: WorktreeDetails;
+  details?: WorktreeChangePage;
   onCommit: () => void;
 }) {
   return (
@@ -405,7 +432,7 @@ function LaneContinuation({ row, width }: { row: GraphRow; width: number }) {
   );
 }
 
-function GraphCell({ row, width }: { row: GraphRow; width: number }) {
+const GraphCell = memo(function GraphCell({ row, width }: { row: GraphRow; width: number }) {
   const x = laneX;
   const mid = ROW_H / 2;
   const line = (e: GraphEdge, i: number) => {
@@ -431,6 +458,6 @@ function GraphCell({ row, width }: { row: GraphRow; width: number }) {
       />
     </svg>
   );
-}
+});
 
 render(<App />, document.getElementById("app")!);

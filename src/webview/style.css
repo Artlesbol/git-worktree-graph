@@ -207,6 +207,16 @@ button:disabled:hover { text-decoration: none; }
   padding: 4px 8px;
   border-top: 1px solid var(--vscode-panel-border);
 }
+.detail-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  border-top: 1px solid var(--vscode-panel-border);
+  padding: 3px 8px;
+  color: var(--vscode-descriptionForeground);
+}
+.detail-pagination span { margin-inline-end: auto; }
 .file {
   display: flex;
   align-items: center;

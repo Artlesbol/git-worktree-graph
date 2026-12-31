@@ -9,6 +9,15 @@ describe("parseWebviewMessage", () => {
     expect(parseWebviewMessage({ v, type: "focusWorktree" })).toBeNull();
   });
 
+  it("validates file page offsets and merge worktree paths", () => {
+    const request = { v, type: "commitFiles", hash: "abcdef1", offset: 60 };
+    expect(parseWebviewMessage(request)).toEqual(request);
+    expect(parseWebviewMessage({ ...request, offset: -1 })).toBeNull();
+    expect(parseWebviewMessage({ ...request, offset: 1.5 })).toBeNull();
+    expect(parseWebviewMessage({ v, type: "mergeIntoWorktree", path: "/checkout" })).not.toBeNull();
+    expect(parseWebviewMessage({ v, type: "abortMerge" })).toBeNull();
+  });
+
   it("accepts valid and rejects bad messages", () => {
     expect(parseWebviewMessage({ v, type: "ready" })).not.toBeNull();
     expect(parseWebviewMessage({ v, type: "commitFiles", hash: "abcdef1" })).not.toBeNull();

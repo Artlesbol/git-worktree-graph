@@ -1,11 +1,14 @@
 import * as crypto from "node:crypto";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { GitRunner, RepoStore, loadCommitFiles, loadGraph } from "../core";
+import { GitRunner, Repo, RepoStore, loadCommitFiles, loadGraph } from "../core";
 import {
+  COMMIT_FILE_PAGE_SIZE,
+  CommitFile,
   GraphFocus,
   HostMessage,
   PROTOCOL_VERSION,
+  WorktreeChangePage,
   WorktreeSummary,
   parseWebviewMessage,
 } from "../protocol/messages";
@@ -18,6 +21,8 @@ export class GraphPanel {
   private refreshId = 0;
   private pendingFocus?: GraphFocus;
   private history?: { repositoryRoot: string; focus: GraphFocus };
+  private displayed?: { repo: Repo; hashes: Set<string>; historyHead?: string };
+  private readonly commitFiles = new Map<string, Promise<CommitFile[]>>();
   private disposables: vscode.Disposable[] = [];
 
   static show(
@@ -133,8 +138,9 @@ export class GraphPanel {
           }
           break;
         case "worktreeChanges": {
-          const changes = repo?.worktrees.find((w) => w.path === msg.path)?.status?.changes ?? [];
-          this.post({ v: PROTOCOL_VERSION, type: "worktreeChanges", path: msg.path, changes: changes.slice(0, 50), total: changes.length });
+          if (repo) {
+            this.post({ v: PROTOCOL_VERSION, type: "worktreeChanges", ...this.worktreePage(repo, msg.path) });
+          }
           break;
         }
         case "openWorktreeChange": {
@@ -149,8 +155,14 @@ export class GraphPanel {
           break;
         case "commitFiles":
           if (repo) {
-            const files = await loadCommitFiles(this.runner, repo.root, msg.hash);
-            this.post({ v: PROTOCOL_VERSION, type: "commitFiles", hash: msg.hash, files, repositoryRoot: repo.root });
+            const files = await this.filesForCommit(repo, msg.hash);
+            const page = Math.floor((msg.offset ?? 0) / COMMIT_FILE_PAGE_SIZE);
+            const lastPage = Math.max(0, Math.ceil(files.length / COMMIT_FILE_PAGE_SIZE) - 1);
+            const offset = Math.min(page, lastPage) * COMMIT_FILE_PAGE_SIZE;
+            this.post({
+              v: PROTOCOL_VERSION, type: "commitFiles", hash: msg.hash, repositoryRoot: repo.root,
+              files: files.slice(offset, offset + COMMIT_FILE_PAGE_SIZE), offset, total: files.length,
+            });
           }
           break;
         case "openCommitFile":
@@ -176,7 +188,40 @@ export class GraphPanel {
     return vscode.workspace.getConfiguration("gitWorktreeGraph").get<number>("graphPageSize", 1000);
   }
 
+  private worktreePage(repo: Repo, worktreePath: string): WorktreeChangePage {
+    const changes = repo.worktrees.find((wt) => wt.path === worktreePath)?.status?.changes ?? [];
+    return { path: worktreePath, changes: changes.slice(0, 50), total: changes.length };
+  }
+
+  private filesForCommit(repo: Repo, hash: string): Promise<CommitFile[]> {
+    const key = `${repo.commonDir}:${hash}`;
+    const cached = this.commitFiles.get(key);
+    if (cached) {
+      this.commitFiles.delete(key);
+      this.commitFiles.set(key, cached);
+      return cached;
+    }
+    const request = loadCommitFiles(this.runner, repo.root, hash).catch((error) => {
+      if (this.commitFiles.get(key) === request) this.commitFiles.delete(key);
+      throw error;
+    });
+    this.commitFiles.set(key, request);
+    const oldest = this.commitFiles.keys().next().value;
+    if (this.commitFiles.size > 24 && oldest !== undefined) this.commitFiles.delete(oldest);
+    return request;
+  }
+
   private requestFocus(focus?: GraphFocus): void {
+    const repo = this.store.snapshot;
+    const view = this.displayed;
+    if (this.ready && focus && repo && view?.repo === repo && !this.pendingFocus &&
+      (!view.historyHead || view.historyHead === focus.hash) && view.hashes.has(focus.hash)) {
+      this.post({
+        v: PROTOCOL_VERSION, type: "focus", repositoryRoot: repo.root, focus,
+        focusedChanges: focus.worktreePath ? this.worktreePage(repo, focus.worktreePath) : undefined,
+      });
+      return;
+    }
     if (focus) this.pendingFocus = focus;
     void this.push();
   }
@@ -205,6 +250,7 @@ export class GraphPanel {
         history = { repositoryRoot: repo.root, focus };
       }
       this.history = history;
+      this.displayed = { repo, hashes: new Set(page.rows.map((row) => row.commit.hash)), historyHead: history?.focus.hash };
       this.pendingFocus = undefined;
       const worktrees: WorktreeSummary[] = repo.worktrees.map((w) => ({
         path: w.path,
@@ -240,6 +286,7 @@ export class GraphPanel {
         hasMore: page.hasMore,
         focusHash: focus?.hash,
         focus,
+        focusedChanges: focus?.worktreePath ? this.worktreePage(repo, focus.worktreePath) : undefined,
         historyLabel: history?.focus.label,
       });
     } catch (e) {
