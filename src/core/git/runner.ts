@@ -17,6 +17,7 @@ export interface GitResult {
   stdout: Buffer;
   stderr: string;
   code: number;
+  outputTruncated?: boolean;
 }
 
 export interface RunOptions {
@@ -25,6 +26,7 @@ export interface RunOptions {
   allowFailure?: boolean;
   signal?: AbortSignal;
   timeoutMs?: number;
+  maxStdoutBytes?: number;
 }
 
 export interface GitRunnerOptions {
@@ -97,6 +99,8 @@ export class GitRunner {
       const out: Buffer[] = [];
       const err: Buffer[] = [];
       let settled = false;
+      let outputTruncated = false;
+      let remaining = options.maxStdoutBytes ?? Infinity;
       const finish = (fn: () => void) => {
         if (!settled) {
           settled = true;
@@ -124,7 +128,17 @@ export class GitRunner {
       }
       options.signal?.addEventListener("abort", onAbort);
 
-      child.stdout.on("data", (d: Buffer) => out.push(d));
+      child.stdout.on("data", (d: Buffer) => {
+        if (outputTruncated) return;
+        if (d.length > remaining) {
+          out.push(d.subarray(0, remaining));
+          outputTruncated = true;
+          child.kill();
+        } else {
+          out.push(d);
+          remaining -= d.length;
+        }
+      });
       child.stderr.on("data", (d: Buffer) => err.push(d));
       child.on("error", (e) => fail(`failed to spawn git (${e.message})`, null));
       child.on("close", (code) => {
@@ -132,8 +146,9 @@ export class GitRunner {
           stdout: Buffer.concat(out),
           stderr: Buffer.concat(err).toString("utf8"),
           code: code ?? -1,
+          outputTruncated,
         };
-        if (result.code !== 0 && !options.allowFailure) {
+        if (result.code !== 0 && !outputTruncated && !options.allowFailure) {
           fail(`git ${args.join(" ")} failed`, result.code);
         } else {
           finish(() => resolve(result));

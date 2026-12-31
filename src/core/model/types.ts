@@ -8,6 +8,12 @@ export interface FileChange {
   code: string;
 }
 
+export interface DiffPreview {
+  lines: string[];
+  truncated: boolean;
+  binary: boolean;
+}
+
 export interface WorktreeStatus {
   changes: FileChange[];
   /** Number of distinct dirty paths. */
