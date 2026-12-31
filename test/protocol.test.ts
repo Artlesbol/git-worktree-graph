@@ -25,6 +25,8 @@ describe("parseWebviewMessage", () => {
     expect(parseWebviewMessage({ v, type: "openChangedFile", target: { ...target, area: "invalid" } })).toBeNull();
     expect(parseWebviewMessage({ v, type: "toggleFollowBranch", name: "topic", kind: "local" })).not.toBeNull();
     expect(parseWebviewMessage({ v, type: "setShowRemote", enabled: "false" })).toBeNull();
+    expect(parseWebviewMessage({ v, type: "copyCommitId", hash: "a".repeat(40) })).not.toBeNull();
+    expect(parseWebviewMessage({ v, type: "copyCommitId", hash: "a".repeat(7) })).toBeNull();
     expect(parseWebviewMessage({ v, type: "mergeTo", name: "topic", kind: "local", targetPath: "/target" })).not.toBeNull();
   });
 

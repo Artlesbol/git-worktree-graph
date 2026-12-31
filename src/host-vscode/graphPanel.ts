@@ -240,6 +240,12 @@ export class GraphPanel {
           }
           break;
         }
+        case "copyCommitId":
+          if (repo && this.displayed?.repo.root === repo.root && this.displayed.hashes.has(msg.hash)) {
+            await vscode.env.clipboard.writeText(msg.hash);
+            vscode.window.setStatusBarMessage("Commit ID copied", 2000);
+          }
+          break;
         case "openCommitFile":
           if (repo) {
             await openCommitFile(repo.root, msg.hash, msg.file);

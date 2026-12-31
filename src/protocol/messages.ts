@@ -95,6 +95,7 @@ export type WebviewMessage =
   | { v: number; type: "loadMore" }
   | { v: number; type: "commitFiles"; hash: string; offset?: number }
   | { v: number; type: "prefetchCommit"; hash: string }
+  | { v: number; type: "copyCommitId"; hash: string }
   | { v: number; type: "fileDiff"; request: number; target: ChangeTarget }
   | { v: number; type: "openChangedFile" | "openFileDiff"; target: ChangeTarget }
   | { v: number; type: "openCommitFile"; hash: string; file: CommitFile }
@@ -117,6 +118,7 @@ const WEBVIEW_TYPES = new Set([
   "loadMore",
   "commitFiles",
   "prefetchCommit",
+  "copyCommitId",
   "fileDiff",
   "openChangedFile",
   "openFileDiff",
@@ -163,6 +165,8 @@ export function parseWebviewMessage(value: unknown): WebviewMessage | null {
     (typeof m.hash !== "string" || !hashPattern.test(m.hash))) {
     return null;
   }
+  if (m.type === "copyCommitId" &&
+    (typeof m.hash !== "string" || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(m.hash))) return null;
   if (["fileDiff", "openChangedFile", "openFileDiff"].includes(m.type) && !isChangeTarget(m.target)) return null;
   if (m.type === "fileDiff" && (typeof m.request !== "number" || !Number.isSafeInteger(m.request) || m.request < 1)) return null;
   if (m.type === "commitFiles" && m.offset !== undefined &&

@@ -228,7 +228,12 @@ function App() {
 
   const focusWorktree = (worktreePath: string) => send({ type: "focusWorktree", path: worktreePath });
 
-  const showBranchMenu = (event: MouseEvent, branch: GraphBranch) => {
+  const copyCommitItem = (hash: string): BranchMenuItem => ({
+    label: "Copy Commit ID",
+    run: () => send({ type: "copyCommitId", hash }),
+  });
+
+  const showBranchMenu = (event: MouseEvent, branch: GraphBranch, hash?: string) => {
     event.preventDefault();
     event.stopPropagation();
     const targetPath = selectedWorktree?.branch && selectedWorktree.branch !== branch.name
@@ -249,6 +254,7 @@ function App() {
       label: "Merge To Another Worktree…",
       run: () => send({ type: "mergeTo", name: branch.name, kind: branch.kind }),
     });
+    if (hash) items.push(copyCommitItem(hash));
     setMenu({ x: event.clientX, y: event.clientY, items });
   };
 
@@ -332,7 +338,7 @@ function App() {
                 aria-label={`${branch ?? wt.name}, worktree, ${worktreeStatus(wt)}`}
                 title={`${wt.path} · ${worktreeStatus(wt)}`}
                 onClick={(e) => { e.stopPropagation(); focusWorktree(wt.path); }}
-                onContextMenu={wt.branch ? (e) => showBranchMenu(e, { name: wt.branch!, kind: "local", worktreePath: wt.path }) : undefined}
+                onContextMenu={wt.branch ? (e) => showBranchMenu(e, { name: wt.branch!, kind: "local", worktreePath: wt.path }, row.commit.hash) : undefined}
               >
                 <span aria-hidden="true">⎇ </span>{branch ?? wt.name}
                 <span class="wt-badge-state">{wt.dirty ? changedFiles(wt.dirty) : "Worktree"}</span>
@@ -346,6 +352,10 @@ function App() {
                   hoverTimer.current = window.setTimeout(() => prefetch(row.commit.hash), 100);
                 }}
                 onPointerLeave={() => clearTimeout(hoverTimer.current)}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  setMenu({ x: event.clientX, y: event.clientY, items: [copyCommitItem(row.commit.hash)] });
+                }}
                 onClick={() => selectCommit(row, idx)}
               >
                 <GraphCell row={row} width={graphW} />
@@ -362,7 +372,7 @@ function App() {
                         onContextMenu={ref.kind === "branch" || ref.kind === "remote"
                           ? (e) => showBranchMenu(e, {
                             name: ref.name, kind: ref.kind === "remote" ? "remote" : "local", worktreePath: null,
-                          }) : undefined}
+                          }, row.commit.hash) : undefined}
                       >{ref.name}</span>
                     );
                   })}
