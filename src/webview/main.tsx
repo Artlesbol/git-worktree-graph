@@ -1,12 +1,15 @@
 import { render } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { GraphEdge, GraphRow } from "../core/model/types";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { FileChange, GraphEdge, GraphRow } from "../core/model/types";
 import {
   CommitFile,
+  GraphFocus,
   HostMessage,
   PROTOCOL_VERSION,
   WebviewMessage,
+  WorktreeSummary,
 } from "../protocol/messages";
+import { rowLayout } from "./rowLayout";
 import "./style.css";
 
 interface VsCodeApi {
@@ -24,71 +27,135 @@ const PALETTE = ["#4fc1ff", "#c586c0", "#dcdcaa", "#4ec9b0", "#ce9178", "#9cdcfe
 
 type State = Extract<HostMessage, { type: "state" }>;
 
+type Selection = { hash: string; worktreePath?: string };
+type WorktreeDetails = Extract<HostMessage, { type: "worktreeChanges" }>;
+
+const AREA: Record<FileChange["area"], string> = {
+  staged: "Staged",
+  unstaged: "Unstaged",
+  untracked: "Untracked",
+  conflict: "Conflict",
+};
+
 function App() {
   const [state, setState] = useState<State | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [focus, setFocus] = useState<GraphFocus | null>(null);
   const [files, setFiles] = useState<Record<string, CommitFile[]>>({});
+  const [changes, setChanges] = useState<Record<string, WorktreeDetails>>({});
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(600);
+  const [detailHeight, setDetailHeight] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+  const detailRef = useRef<HTMLDivElement>(null);
+  const currentRoot = useRef<string | undefined>(undefined);
+
+  const repositoryRoot = state?.repositoryRoot;
+  const repositories = state?.repositories ?? [];
+  const rows = state?.rows ?? [];
+  const wtByPath = useMemo(
+    () => new Map((state?.worktrees ?? []).map((w) => [w.path, w])),
+    [state],
+  );
+  const selectedWorktree = selection?.worktreePath ? wtByPath.get(selection.worktreePath) : undefined;
+  const selectedHash = selectedWorktree?.head ?? selection?.hash;
+  const expandedIndex = rows.findIndex((row) => row.commit.hash === selectedHash);
+  const selectedRow = rows[expandedIndex];
+  const layout = rowLayout(ROW_H, expandedIndex, detailHeight);
+  const first = Math.max(0, layout.indexAt(scrollTop) - 10);
+  const last = Math.min(rows.length, layout.indexAt(scrollTop + height) + 11);
+  const graphW = Math.max(1, state?.laneCount ?? 1) * LANE_W + 8;
 
   useEffect(() => {
     const onMessage = (e: MessageEvent<HostMessage>) => {
       const m = e.data;
-      if (m.v !== PROTOCOL_VERSION) {
-        return;
-      }
+      if (m?.v !== PROTOCOL_VERSION) return;
       if (m.type === "state") {
         setError(null);
+        if (currentRoot.current !== m.repositoryRoot) {
+          currentRoot.current = m.repositoryRoot;
+          setSelection(null);
+          listRef.current?.scrollTo({ top: 0 });
+          setScrollTop(0);
+        }
         setState(m);
-        if (m.focusHash) {
-          const idx = m.rows.findIndex((r) => r.commit.hash === m.focusHash);
-          if (idx >= 0) {
-            setSelected(m.focusHash);
-            requestAnimationFrame(() => listRef.current?.scrollTo({ top: idx * ROW_H - 80 }));
-          }
+        const requested = m.focus ?? (m.focusHash ? { hash: m.focusHash, label: m.focusHash } : undefined);
+        if (requested) {
+          setSelection({ hash: requested.hash, worktreePath: requested.worktreePath });
+          setFocus(requested);
         }
       } else if (m.type === "commitFiles") {
-        setFiles((f) => ({ ...f, [m.hash]: m.files }));
+        const key = commitKey(m.repositoryRoot ?? currentRoot.current, m.hash);
+        setFiles((current) => ({ ...current, [key]: m.files }));
+      } else if (m.type === "worktreeChanges") {
+        setChanges((current) => ({ ...current, [m.path]: m }));
       } else if (m.type === "error") {
         setError(m.message);
       }
     };
     window.addEventListener("message", onMessage);
     send({ type: "ready" });
-    const onResize = () => setHeight(listRef.current?.clientHeight ?? 600);
-    onResize();
-    window.addEventListener("resize", onResize);
+    const list = listRef.current!;
+    const observer = new ResizeObserver(() => setHeight(list.clientHeight));
+    observer.observe(list);
     return () => {
+      observer.disconnect();
       window.removeEventListener("message", onMessage);
-      window.removeEventListener("resize", onResize);
     };
   }, []);
 
-  useEffect(() => {
-    setHeight(listRef.current?.clientHeight ?? 600);
-  }, [state]);
-
-  const wtByPath = useMemo(
-    () => new Map((state?.worktrees ?? []).map((w) => [w.path, w])),
-    [state],
-  );
-
-  const select = (hash: string) => {
-    setSelected(hash);
-    if (!files[hash]) {
-      send({ type: "commitFiles", hash });
+  useLayoutEffect(() => {
+    const detail = detailRef.current;
+    if (!detail) {
+      setDetailHeight(0);
+      return;
     }
+    const measure = () => setDetailHeight(detail.offsetHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(detail);
+    return () => observer.disconnect();
+  }, [selectedRow?.commit.hash]);
+
+  useLayoutEffect(() => {
+    if (!focus || expandedIndex < 0) return;
+    const top = Math.max(0, expandedIndex * ROW_H - 52);
+    listRef.current?.scrollTo({ top });
+    setScrollTop(listRef.current?.scrollTop ?? top);
+  }, [focus, expandedIndex]);
+
+  const commitFiles = selectedHash ? files[commitKey(repositoryRoot, selectedHash)] : undefined;
+  useEffect(() => {
+    if (selectedHash && expandedIndex >= 0 && !selectedWorktree && !commitFiles) {
+      send({ type: "commitFiles", hash: selectedHash });
+    }
+  }, [selectedHash, expandedIndex, selectedWorktree, commitFiles, repositoryRoot]);
+
+  useEffect(() => {
+    if (selectedWorktree?.dirty) {
+      send({ type: "worktreeChanges", path: selectedWorktree.path });
+    }
+  }, [state, selectedWorktree?.path]);
+
+  const selectCommit = (row: GraphRow, index: number) => {
+    const hash = row.commit.hash;
+    if (selectedHash === hash && !selectedWorktree) {
+      setSelection(null);
+      setFocus(null);
+      return;
+    }
+    const list = listRef.current;
+    if (list && expandedIndex >= 0 && expandedIndex < index) {
+      const top = Math.max(0, list.scrollTop - detailHeight);
+      list.scrollTop = top;
+      setScrollTop(top);
+    }
+    setFocus(null);
+    setSelection({ hash });
   };
 
-  const repositories = state?.repositories ?? [];
-  const repositoryRoot = state?.repositoryRoot;
-  const rows = state?.rows ?? [];
-  const first = Math.max(0, Math.floor(scrollTop / ROW_H) - 10);
-  const last = Math.min(rows.length, Math.ceil((scrollTop + height) / ROW_H) + 10);
-  const graphW = Math.max(1, state?.laneCount ?? 1) * LANE_W + 8;
-  const selRow = rows.find((r) => r.commit.hash === selected);
+  const focusWorktree = (worktreePath: string) => send({ type: "focusWorktree", path: worktreePath });
 
   return (
     <div class="app">
@@ -97,15 +164,8 @@ function App() {
           <strong>Worktree Graph</strong>
           {repositories.length > 1 && (
             <div class="repository-picker" title={repositoryRoot}>
-              <select
-                class="toolbar-control"
-                aria-label="Repository"
-                value={repositoryRoot}
-                onChange={(e) => {
-                  setSelected(null);
-                  setFiles({});
-                  send({ type: "selectRepository", path: e.currentTarget.value });
-                }}
+              <select class="toolbar-control" aria-label="Repository" value={repositoryRoot}
+                onChange={(e) => send({ type: "selectRepository", path: e.currentTarget.value })}
               >
                 {repositories.map((repo) => (
                   <option key={repo.root} value={repo.root} title={repo.root}>
@@ -118,69 +178,64 @@ function App() {
             </div>
           )}
         </div>
-        <div class="toolbar-worktrees" role="group" aria-label="Worktrees">
-          {(state?.worktrees ?? []).map((w) => (
-            <button
-              key={w.path}
-              class={`toolbar-control wt ${w.dirty ? "dirty" : ""} ${w.prunable ? "stale" : ""}`}
-              title={`${w.path}${w.branch ? `\n${w.branch}` : ""}\nClick to reveal · Ctrl/Cmd+click to open in a new window`}
-              onClick={(e) =>
-                e.ctrlKey || e.metaKey
-                  ? send({ type: "openWorktreeWindow", path: w.path })
-                  : send({ type: "revealWorktree", path: w.path })
-              }
-            >
-              <span class="wt-icon" aria-hidden="true">⎇</span>
-              <span class="wt-label">
-                {w.name}{w.branch && <span class="wt-branch"> · {w.branch}</span>}
-              </span>
-              {w.dirty > 0 && <span class="wt-count" aria-label={`${w.dirty} changed files`}>{w.dirty}</span>}
-              {w.hasAgents && <span title="Has AGENTS.md">📘</span>}
-              {w.locked && <span title="Locked worktree">🔒</span>}
-            </button>
-          ))}
-        </div>
         <button class="toolbar-control toolbar-refresh" onClick={() => send({ type: "refresh" })}>
           Refresh
         </button>
       </header>
-      {error && <div class="error">{error}</div>}
-      <div
-        class="list"
-        ref={listRef}
-        onScroll={(e) => setScrollTop((e.currentTarget as HTMLDivElement).scrollTop)}
-      >
-        <div style={{ height: `${rows.length * ROW_H + (state?.hasMore ? 40 : 0)}px`, position: "relative" }}>
+      {error && <div class="error" role="alert">{error}</div>}
+      {state?.historyLabel && (
+        <div class="history-scope">
+          History from <strong>{state.historyLabel}</strong>
+          <button type="button" class="text-action" onClick={() => send({ type: "showAllBranches" })}>Show all branches</button>
+        </div>
+      )}
+      {selectedWorktree && focus?.worktreePath && expandedIndex < 0 && !state?.hasMore && (
+        <div class="history-scope">No commit available for {selectedWorktree.name}.</div>
+      )}
+      <div class="list" ref={listRef} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
+        <div style={{ height: `${layout.top(rows.length) + (state?.hasMore ? 40 : 0)}px`, position: "relative" }}>
           {rows.slice(first, last).map((row, i) => {
             const idx = first + i;
+            const expanded = idx === expandedIndex;
+            const decoratedWorktrees = new Set(row.commit.refs
+              .filter((ref) => ref.kind === "branch")
+              .map((ref) => branchWorktreePath(state, ref.name)));
+            const renderWorktreeBadge = (wt: WorktreeSummary, branch?: string) => (
+              <button
+                type="button"
+                key={wt.path}
+                class={`badge wt-badge ${wt.dirty ? "wt-dirty" : ""}`}
+                aria-pressed={selectedWorktree?.path === wt.path}
+                title={`${wt.path} · ${worktreeStatus(wt)}`}
+                onClick={(e) => { e.stopPropagation(); focusWorktree(wt.path); }}
+              >
+                <span aria-hidden="true">⎇ </span>{branch ?? wt.name}
+                <span class="wt-badge-state">{wt.dirty ? changedFiles(wt.dirty) : "Worktree"}</span>
+              </button>
+            );
             return (
-              <div
-                key={row.commit.hash}
-                class={`row ${selected === row.commit.hash ? "sel" : ""}`}
-                style={{ top: `${idx * ROW_H}px`, height: `${ROW_H}px` }}
-                onClick={() => select(row.commit.hash)}
+              <div key={row.commit.hash} class={`row ${expanded ? "sel" : ""} ${expanded && selectedWorktree ? "wt-active" : ""}`}
+                style={{ top: `${layout.top(idx)}px`, height: `${ROW_H}px` }} onClick={() => selectCommit(row, idx)}
               >
                 <GraphCell row={row} width={graphW} />
                 <div class="info">
-                  {row.worktreeHeads.map((p) => {
-                    const w = wtByPath.get(p);
-                    return (
-                      <span key={p} class="badge wtb" title={`worktree HEAD: ${p}`}>
-                        ⎇ {w?.name ?? p}
-                        {w?.dirty ? ` ·${w.dirty}` : ""}
-                      </span>
+                  {row.worktreeHeads.flatMap((wtPath) => {
+                    const wt = wtByPath.get(wtPath);
+                    return wt && !decoratedWorktrees.has(wtPath) ? [renderWorktreeBadge(wt)] : [];
+                  })}
+                  {row.commit.refs.map((ref) => {
+                    const wtPath = ref.kind === "branch" ? branchWorktreePath(state, ref.name) : undefined;
+                    const wt = wtPath ? wtByPath.get(wtPath) : undefined;
+                    return wt ? renderWorktreeBadge(wt, ref.name) : (
+                      <span key={ref.kind + ref.name} class={`badge ${ref.kind}`}>{ref.name}</span>
                     );
                   })}
-                  {row.commit.refs.map((r) => {
-                    const wtPath = r.kind === "branch" ? state?.branchWorktrees[r.name] : undefined;
-                    return (
-                      <span key={r.kind + r.name} class={`badge ${r.kind} ${wtPath ? "haswt" : ""}`}>
-                        {r.name}
-                        {wtPath ? " ⎇" : ""}
-                      </span>
-                    );
-                  })}
-                  <span class="subject">{row.commit.subject}</span>
+                  <button type="button" class="commit-subject" title={row.commit.subject}
+                    aria-expanded={expanded && !selectedWorktree} aria-controls={expanded ? "graph-detail" : undefined}
+                  >
+                    <span class="commit-chevron" aria-hidden="true">{expanded ? "▾" : "›"}</span>
+                    <span class="subject">{row.commit.subject}</span>
+                  </button>
                 </div>
                 <span class="meta">{row.commit.author}</span>
                 <span class="meta">{row.commit.date.slice(0, 10)}</span>
@@ -188,39 +243,129 @@ function App() {
               </div>
             );
           })}
+          {selectedRow && (
+            <div class="detail-row" ref={detailRef} style={{ top: `${layout.insertAt}px` }}>
+              <LaneContinuation row={selectedRow} width={graphW} />
+              <section id="graph-detail" class="detail-card" aria-label={selectedWorktree ? "Worktree details" : "Commit details"}>
+                {selectedWorktree ? (
+                  <WorktreeCard worktree={selectedWorktree} details={changes[selectedWorktree.path]}
+                    onCommit={() => { setFocus(null); setSelection({ hash: selectedRow.commit.hash }); }}
+                  />
+                ) : (
+                  <CommitCard row={selectedRow} files={commitFiles} />
+                )}
+              </section>
+            </div>
+          )}
           {state?.hasMore && (
-            <button class="more" style={{ top: `${rows.length * ROW_H}px` }} onClick={() => send({ type: "loadMore" })}>
+            <button class="more" style={{ top: `${layout.top(rows.length)}px` }} onClick={() => send({ type: "loadMore" })}>
               Load more commits
             </button>
           )}
         </div>
       </div>
-      {selRow && (
-        <footer>
-          <div class="detail-title">
-            <span class="mono">{selRow.commit.hash.slice(0, 10)}</span> {selRow.commit.subject}
-          </div>
-          <div class="files">
-            {(files[selRow.commit.hash] ?? []).map((f) => (
-              <div
-                key={f.path}
-                class="file"
-                onClick={() => send({ type: "openCommitFile", hash: selRow.commit.hash, file: f })}
-              >
-                <span class={`st st-${f.status}`}>{f.status}</span> {f.origPath ? `${f.origPath} → ` : ""}
-                {f.path}
-              </div>
-            ))}
-            {!files[selRow.commit.hash] && <div class="muted">Loading…</div>}
-          </div>
-        </footer>
+    </div>
+  );
+}
+
+function commitKey(root: string | undefined, hash: string): string {
+  return `${root ?? ""}:${hash}`;
+}
+
+function branchWorktreePath(state: State | null, branch: string): string | undefined {
+  const paths = state?.branchWorktrees;
+  return paths && Object.hasOwn(paths, branch) ? paths[branch] : undefined;
+}
+
+function changedFiles(count: number): string {
+  return `${count} change${count === 1 ? "" : "s"}`;
+}
+
+function worktreeStatus(wt: WorktreeSummary): string {
+  return wt.prunable ? "Stale worktree" : wt.dirty ? changedFiles(wt.dirty) : "Clean";
+}
+
+function CommitCard({ row: { commit }, files }: { row: GraphRow; files?: CommitFile[] }) {
+  return (
+    <>
+      <div class="detail-header">
+        <strong>{commit.subject}</strong>
+        <span class="detail-meta"><code>{commit.hash.slice(0, 10)}</code> · {commit.author} · {commit.date.slice(0, 10)}</span>
+      </div>
+      <div class="detail-files">
+        {files?.map((file) => (
+          <button type="button" key={file.path} class="file"
+            onClick={() => send({ type: "openCommitFile", hash: commit.hash, file })}
+          >
+            <span class={`st st-${file.status}`}>{file.status}</span>
+            <span class="file-path" title={file.path}>{file.origPath ? `${file.origPath} → ` : ""}{file.path}</span>
+          </button>
+        ))}
+        {!files && <div class="muted">Loading changed files…</div>}
+        {files?.length === 0 && <div class="muted">No changed files in this commit.</div>}
+      </div>
+    </>
+  );
+}
+
+function WorktreeCard({ worktree: wt, details, onCommit }: {
+  worktree: WorktreeSummary;
+  details?: WorktreeDetails;
+  onCommit: () => void;
+}) {
+  return (
+    <>
+      <div class="detail-header">
+        <div class="detail-heading">
+          <strong>{wt.name}</strong>
+          <span class={`detail-status ${wt.dirty ? "detail-dirty" : ""}`}>{worktreeStatus(wt)}</span>
+          <button type="button" class="text-action" onClick={onCommit}>Commit details</button>
+        </div>
+        <span class="detail-meta" title={wt.path}>
+          {wt.branch ?? "Detached HEAD"}{wt.ahead ? ` · ↑${wt.ahead}` : ""}{wt.behind ? ` · ↓${wt.behind}` : ""}{wt.locked ? " · Locked" : ""} · {wt.path}
+        </span>
+      </div>
+      {wt.dirty > 0 && (
+        <div class="detail-files">
+          {details?.changes.map((change) => (
+            <button type="button" class="file" key={`${change.area}:${change.path}`}
+              onClick={() => send({ type: "openWorktreeChange", path: wt.path, changePath: change.path, area: change.area })}
+            >
+              <span class={`st st-${change.code}`}>{change.code}</span>
+              <span class="file-path" title={change.path}>{change.origPath ? `${change.origPath} → ` : ""}{change.path}</span>
+              <span class="file-area">{AREA[change.area]}</span>
+            </button>
+          ))}
+          {!details && <div class="muted">Loading working tree changes…</div>}
+          {details && details.total > details.changes.length && (
+            <button type="button" class="text-action file" onClick={() => send({ type: "revealWorktree", path: wt.path })}>
+              View all changes in the sidebar
+            </button>
+          )}
+        </div>
       )}
+    </>
+  );
+}
+
+const laneX = (lane: number) => lane * LANE_W + LANE_W / 2 + 2;
+
+function LaneContinuation({ row, width }: { row: GraphRow; width: number }) {
+  const outgoing = new Map(row.edges.filter((e) => e.kind !== "in").map((e) => [e.to, e.color]));
+  return (
+    <div class="detail-gutter" style={{ width: `${width}px` }} aria-hidden="true">
+      <svg width={width} height="100%">
+        {[...outgoing].map(([lane, color]) => (
+          <line key={lane} x1={laneX(lane)} x2={laneX(lane)} y1="0" y2="100%"
+            stroke={PALETTE[color % PALETTE.length]} stroke-width="2" />
+        ))}
+      </svg>
     </div>
   );
 }
 
 function GraphCell({ row, width }: { row: GraphRow; width: number }) {
-  const x = (lane: number) => lane * LANE_W + LANE_W / 2 + 2;
+  const x = laneX;
   const mid = ROW_H / 2;
   const line = (e: GraphEdge, i: number) => {
     const color = PALETTE[e.color % PALETTE.length];

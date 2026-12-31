@@ -135,15 +135,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         const repo = store.repoForWorktree(wt.path);
         if (repo) store.selectRepository(repo.root);
       }
-      GraphPanel.show(context, store, runner, wt?.head);
+      if (wt) GraphPanel.show(context, store, runner, {
+        hash: wt.head,
+        label: wt.branch ?? path.basename(wt.path),
+        worktreePath: wt.path,
+      });
     }),
   );
   reg(
     "revealWorktree",
-    guarded(async (p: string) => {
+    guarded(async (p: string, focus = true) => {
       const node = worktreesProvider.nodeFor(p);
       if (node) {
-        await worktreesView.reveal(node, { select: true, focus: true });
+        await worktreesView.reveal(node, { select: true, focus, expand: focus ? 1 : false });
       }
     }),
   );

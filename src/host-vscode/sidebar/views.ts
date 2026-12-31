@@ -1,8 +1,16 @@
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { AgentsDoc, Branch, ChangeArea, FileChange, RepoStore, Worktree } from "../../core";
+import { AgentsDoc, Branch, ChangeArea, FileChange, Repo, RepoStore, Worktree } from "../../core";
 
-export type WtNode = WorktreeNode | GroupNode | ChangeNode;
+export type WtNode = RepositoryNode | WorktreeNode | GroupNode | ChangeNode;
+
+class RepositoryNode {
+  readonly kind = "repository" as const;
+  readonly children: WorktreeNode[];
+  constructor(readonly repo: Repo, readonly index: number) {
+    this.children = repo.worktrees.map((wt) => new WorktreeNode(wt));
+  }
+}
 
 export class WorktreeNode {
   readonly kind = "worktree" as const;
@@ -47,22 +55,37 @@ abstract class BaseProvider<T> implements vscode.TreeDataProvider<T> {
 }
 
 export class WorktreesProvider extends BaseProvider<WtNode> {
-  private roots = new Map<string, WorktreeNode>();
+  private source?: readonly Repo[];
+  private repositories: RepositoryNode[] = [];
+  private worktreeNodes = new Map<string, { node: WorktreeNode; parent: RepositoryNode }>();
+
+  private syncNodes(): void {
+    const repos = this.store.repositories;
+    if (repos === this.source) return;
+    this.source = repos;
+    this.repositories = repos.map((repo, index) => new RepositoryNode(repo, index));
+    this.worktreeNodes = new Map(this.repositories.flatMap((parent) =>
+      parent.children.map((node) => [node.wt.path, { node, parent }] as const),
+    ));
+  }
 
   nodeFor(worktreePath: string): WorktreeNode | undefined {
-    return this.roots.get(worktreePath);
+    this.syncNodes();
+    return this.worktreeNodes.get(worktreePath)?.node;
   }
 
   getParent(element: WtNode): WtNode | undefined {
-    return element.kind === "worktree" ? undefined : this.roots.get(element.wt.path);
+    if (element.kind === "repository") return undefined;
+    const found = this.worktreeNodes.get(element.wt.path);
+    if (element.kind === "worktree") return found?.parent;
+    if (element.kind === "group") return found?.node;
+    return new GroupNode(element.wt, element.change.area, element.wt.status?.changes.filter((c) => c.area === element.change.area) ?? []);
   }
 
   getChildren(element?: WtNode): WtNode[] {
-    const repo = this.store.snapshot;
-    if (!element) {
-      this.roots = new Map(this.store.allWorktrees.map((w) => [w.path, new WorktreeNode(w)]));
-      return [...this.roots.values()];
-    }
+    this.syncNodes();
+    if (!element) return this.repositories;
+    if (element.kind === "repository") return element.children;
     if (element.kind === "worktree") {
       const changes = element.wt.status?.changes ?? [];
       return GROUP_ORDER.flatMap((area) => {
@@ -77,6 +100,22 @@ export class WorktreesProvider extends BaseProvider<WtNode> {
   }
 
   getTreeItem(node: WtNode): vscode.TreeItem {
+    if (node.kind === "repository") {
+      const { repo } = node;
+      const dirty = repo.worktrees.filter((wt) => (wt.status?.dirtyCount ?? 0) > 0).length;
+      const item = new vscode.TreeItem(
+        path.basename(repo.root) || repo.root,
+        node.index === 0 || dirty
+          ? vscode.TreeItemCollapsibleState.Expanded
+          : vscode.TreeItemCollapsibleState.Collapsed,
+      );
+      item.id = `repo:${repo.root}`;
+      const count = repo.worktrees.length;
+      item.description = `${count} worktree${count === 1 ? "" : "s"}${dirty ? ` · ${dirty} dirty` : ""}`;
+      item.iconPath = new vscode.ThemeIcon("repo");
+      item.tooltip = repo.root;
+      return item;
+    }
     if (node.kind === "worktree") {
       const wt = node.wt;
       const dirty = wt.status?.dirtyCount ?? 0;
@@ -107,6 +146,11 @@ export class WorktreesProvider extends BaseProvider<WtNode> {
       }
       item.resourceUri = undefined;
       item.id = `wt:${wt.path}`;
+      item.command = {
+        command: "gitWorktreeGraph.revealInGraph",
+        title: "Show in Graph",
+        arguments: [node],
+      };
       return item;
     }
     if (node.kind === "group") {

@@ -100,6 +100,7 @@ export async function loadGraph(
   cwd: string,
   worktrees: Worktree[],
   limit: number,
+  startAt?: string,
 ): Promise<GraphPage> {
   const refsOut = await runner.text(cwd, [
     "for-each-ref",
@@ -112,11 +113,11 @@ export async function loadGraph(
   const decorations = refsToDecorations(refs);
   const detached = new Set<string>();
   for (const wt of worktrees) {
-    if (wt.detached && wt.head) {
+    if (wt.detached && !wt.prunable && wt.head) {
       detached.add(wt.head);
     }
   }
-  if (refs.length === 0 && detached.size === 0) {
+  if (!startAt && refs.length === 0 && detached.size === 0) {
     return { rows: [], laneCount: 0, hasMore: false };
   }
   const out = await runner.text(cwd, [
@@ -126,10 +127,7 @@ export async function loadGraph(
     LOG_FORMAT,
     `-n`,
     String(limit + 1),
-    "--branches",
-    "--remotes",
-    "--tags",
-    ...detached,
+    ...(startAt ? [startAt] : ["--branches", "--remotes", "--tags", ...detached]),
     "--",
   ]);
   const commits = parseLog(out, decorations);

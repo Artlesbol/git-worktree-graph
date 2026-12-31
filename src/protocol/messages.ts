@@ -1,4 +1,4 @@
-import type { GraphRow } from "../core/model/types";
+import type { ChangeArea, FileChange, GraphRow } from "../core/model/types";
 
 export const PROTOCOL_VERSION = 1;
 
@@ -14,6 +14,12 @@ export interface WorktreeSummary {
   locked: boolean;
   prunable: boolean;
   hasAgents: boolean;
+}
+
+export interface GraphFocus {
+  hash: string;
+  label: string;
+  worktreePath?: string;
 }
 
 export interface CommitFile {
@@ -37,8 +43,11 @@ export type HostMessage =
       laneCount: number;
       hasMore: boolean;
       focusHash?: string;
+      focus?: GraphFocus;
+      historyLabel?: string;
     }
-  | { v: number; type: "commitFiles"; hash: string; files: CommitFile[] }
+  | { v: number; type: "commitFiles"; hash: string; files: CommitFile[]; repositoryRoot?: string }
+  | { v: number; type: "worktreeChanges"; path: string; changes: FileChange[]; total: number }
   | { v: number; type: "error"; message: string };
 
 /** Webview -> Host */
@@ -50,6 +59,10 @@ export type WebviewMessage =
   | { v: number; type: "commitFiles"; hash: string }
   | { v: number; type: "openCommitFile"; hash: string; file: CommitFile }
   | { v: number; type: "revealWorktree"; path: string }
+  | { v: number; type: "focusWorktree"; path: string }
+  | { v: number; type: "showAllBranches" }
+  | { v: number; type: "worktreeChanges"; path: string }
+  | { v: number; type: "openWorktreeChange"; path: string; changePath: string; area: ChangeArea }
   | { v: number; type: "openWorktreeWindow"; path: string };
 
 const WEBVIEW_TYPES = new Set([
@@ -60,6 +73,10 @@ const WEBVIEW_TYPES = new Set([
   "commitFiles",
   "openCommitFile",
   "revealWorktree",
+  "focusWorktree",
+  "showAllBranches",
+  "worktreeChanges",
+  "openWorktreeChange",
   "openWorktreeWindow",
 ]);
 
@@ -75,7 +92,14 @@ export function parseWebviewMessage(value: unknown): WebviewMessage | null {
   if ((m.type === "commitFiles" || m.type === "openCommitFile") && !/^[0-9a-f]{7,64}$/.test(String(m.hash))) {
     return null;
   }
-  if ((m.type === "revealWorktree" || m.type === "openWorktreeWindow" || m.type === "selectRepository") && typeof m.path !== "string") {
+  if ("path" in m || ["revealWorktree", "openWorktreeWindow", "selectRepository",
+    "focusWorktree", "worktreeChanges", "openWorktreeChange"].includes(m.type)) {
+    if (typeof m.path !== "string" || !m.path) return null;
+  }
+  if (m.type === "openWorktreeChange" && (
+    typeof m.changePath !== "string" || !m.changePath ||
+    typeof m.area !== "string" || !["staged", "unstaged", "untracked", "conflict"].includes(m.area)
+  )) {
     return null;
   }
   if (m.type === "openCommitFile" && (typeof m.file !== "object" || m.file === null)) {
