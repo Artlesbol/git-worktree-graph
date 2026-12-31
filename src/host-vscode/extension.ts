@@ -411,6 +411,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration("gitWorktreeGraph.cacheBudgetMiB")) GraphPanel.refresh();
       if (e.affectsConfiguration("gitWorktreeGraph.showIgnoredAgents")) {
         void store.refresh();
       }

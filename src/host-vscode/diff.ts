@@ -64,6 +64,26 @@ export async function openChange(worktree: string, change: FileChange): Promise<
   await vscode.commands.executeCommand("vscode.diff", left, vscode.Uri.file(abs), `${name} (working tree)`);
 }
 
+export async function openWorktreeFile(worktree: string, change: FileChange): Promise<void> {
+  const file = path.join(worktree, change.path);
+  if (await exists(file)) {
+    await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(file));
+    return;
+  }
+  const original = change.origPath ?? change.path;
+  const baseline = change.area === "unstaged" ? `:${change.path}` : `HEAD:${original}`;
+  await vscode.commands.executeCommand("vscode.open", blobUri(worktree, original, baseline));
+}
+
+export async function openCommitRevision(
+  root: string, hash: string, file: { status: string; path: string; origPath?: string },
+): Promise<void> {
+  const deleted = file.status.startsWith("D");
+  const filename = deleted ? file.origPath ?? file.path : file.path;
+  const revision = deleted ? `${hash}^1` : hash;
+  await vscode.commands.executeCommand("vscode.open", blobUri(root, filename, `${revision}:${filename}`));
+}
+
 export async function openCommitFile(
   worktree: string,
   hash: string,

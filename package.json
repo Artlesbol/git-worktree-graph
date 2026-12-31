@@ -167,13 +167,13 @@
       },
       {
         "command": "gitWorktreeGraph.mergeBranch",
-        "title": "Merge Branch…",
+        "title": "Merge To…",
         "category": "Worktree Graph",
         "icon": "$(git-merge)"
       },
       {
         "command": "gitWorktreeGraph.mergeIntoWorktree",
-        "title": "Merge into This Worktree…",
+        "title": "Merge From…",
         "category": "Worktree Graph",
         "icon": "$(git-merge)"
       },
@@ -188,6 +188,12 @@
         "title": "Abort Merge…",
         "category": "Worktree Graph",
         "icon": "$(discard)"
+      },
+      {
+        "command": "gitWorktreeGraph.mergeWorktreeBranch",
+        "title": "Merge To…",
+        "category": "Worktree Graph",
+        "icon": "$(git-merge)"
       }
     ],
     "menus": {
@@ -303,6 +309,11 @@
           "command": "gitWorktreeGraph.abortMerge",
           "when": "view == gitWorktreeGraph.worktrees && viewItem =~ /^worktree\\..*\\.merging$/",
           "group": "merge@2"
+        },
+        {
+          "command": "gitWorktreeGraph.mergeWorktreeBranch",
+          "when": "view == gitWorktreeGraph.worktrees && viewItem =~ /^worktree\\.(main|linked|locked)$/",
+          "group": "merge@2"
         }
       ],
       "commandPalette": [
@@ -345,6 +356,10 @@
         {
           "command": "gitWorktreeGraph.abortMerge",
           "when": "false"
+        },
+        {
+          "command": "gitWorktreeGraph.mergeWorktreeBranch",
+          "when": "false"
         }
       ]
     },
@@ -365,6 +380,13 @@
           "type": "number",
           "default": 1000,
           "description": "Number of commits loaded per page in the graph."
+        },
+        "gitWorktreeGraph.cacheBudgetMiB": {
+          "type": "number",
+          "default": 3,
+          "minimum": 1,
+          "maximum": 16,
+          "description": "In-memory cache budget in MiB. At the default of 3 MiB, commit file lists use up to 2 MiB, inline diffs 512 KiB, and file pages in the graph 512 KiB. No disk cache is used."
         }
       }
     }

@@ -1,4 +1,4 @@
-import type { Branch, ChangeArea, FileChange, GraphRow } from "../core/model/types";
+import type { Branch, ChangeArea, DiffPreview, FileChange, GraphRow } from "../core/model/types";
 
 export const PROTOCOL_VERSION = 1;
 export const COMMIT_FILE_PAGE_SIZE = 60;
@@ -21,6 +21,18 @@ export interface WorktreeSummary {
 
 export type GraphBranch = Pick<Branch, "name" | "kind" | "worktreePath">;
 
+export interface BranchPreferences {
+  followed: string[];
+  followedOnly: boolean;
+  showRemote: boolean;
+}
+
+export const DEFAULT_BRANCH_PREFERENCES: BranchPreferences = { followed: [], followedOnly: false, showRemote: true };
+
+export function branchKey(branch: Pick<GraphBranch, "name" | "kind">): string {
+  return `${branch.kind}:${branch.name}`;
+}
+
 export interface GraphFocus {
   hash: string;
   label: string;
@@ -39,6 +51,10 @@ export interface WorktreeChangePage {
   total: number;
 }
 
+export type ChangeTarget =
+  | { kind: "commit"; hash: string; path: string }
+  | { kind: "worktree"; worktreePath: string; path: string; area: ChangeArea };
+
 /** Host -> Webview */
 export type HostMessage =
   | {
@@ -49,6 +65,7 @@ export type HostMessage =
       repositoryRoot?: string;
       worktrees: WorktreeSummary[];
       branches?: GraphBranch[];
+      branchPreferences?: BranchPreferences;
       /** branch name -> worktree path */
       branchWorktrees: Record<string, string>;
       rows: GraphRow[];
@@ -58,13 +75,16 @@ export type HostMessage =
       focus?: GraphFocus;
       focusedChanges?: WorktreeChangePage;
       historyLabel?: string;
+      cachePageBytes?: number;
     }
+  | { v: number; type: "branchPreferences"; repositoryRoot: string; preferences: BranchPreferences }
   | { v: number; type: "focus"; repositoryRoot: string; focus: GraphFocus; focusedChanges?: WorktreeChangePage }
   | {
       v: number; type: "commitFiles"; hash: string; files: CommitFile[];
-      repositoryRoot?: string; offset?: number; total?: number;
+      repositoryRoot?: string; offset?: number; total?: number; prefetched?: boolean;
     }
   | ({ v: number; type: "worktreeChanges" } & WorktreeChangePage)
+  | { v: number; type: "fileDiff"; request: number; preview?: DiffPreview; error?: string }
   | { v: number; type: "error"; message: string };
 
 /** Webview -> Host */
@@ -74,12 +94,17 @@ export type WebviewMessage =
   | { v: number; type: "selectRepository"; path: string }
   | { v: number; type: "loadMore" }
   | { v: number; type: "commitFiles"; hash: string; offset?: number }
+  | { v: number; type: "prefetchCommit"; hash: string }
+  | { v: number; type: "fileDiff"; request: number; target: ChangeTarget }
+  | { v: number; type: "openChangedFile" | "openFileDiff"; target: ChangeTarget }
   | { v: number; type: "openCommitFile"; hash: string; file: CommitFile }
   | { v: number; type: "revealWorktree"; path: string }
   | { v: number; type: "focusWorktree"; path: string }
-  | { v: number; type: "focusBranch"; name: string; kind: Branch["kind"] }
+  | { v: number; type: "focusBranch" | "toggleFollowBranch"; name: string; kind: Branch["kind"] }
+  | { v: number; type: "setFollowedOnly" | "setShowRemote"; enabled: boolean }
   | { v: number; type: "showAllBranches" }
   | { v: number; type: "mergeBranch" }
+  | { v: number; type: "mergeTo"; name: string; kind: Branch["kind"]; targetPath?: string }
   | { v: number; type: "mergeIntoWorktree" | "finishMerge" | "abortMerge"; path: string }
   | { v: number; type: "worktreeChanges"; path: string }
   | { v: number; type: "openWorktreeChange"; path: string; changePath: string; area: ChangeArea }
@@ -91,12 +116,20 @@ const WEBVIEW_TYPES = new Set([
   "selectRepository",
   "loadMore",
   "commitFiles",
+  "prefetchCommit",
+  "fileDiff",
+  "openChangedFile",
+  "openFileDiff",
   "openCommitFile",
   "revealWorktree",
   "focusWorktree",
   "focusBranch",
+  "toggleFollowBranch",
+  "setFollowedOnly",
+  "setShowRemote",
   "showAllBranches",
   "mergeBranch",
+  "mergeTo",
   "mergeIntoWorktree",
   "finishMerge",
   "abortMerge",
@@ -104,6 +137,18 @@ const WEBVIEW_TYPES = new Set([
   "openWorktreeChange",
   "openWorktreeWindow",
 ]);
+
+const hashPattern = /^[0-9a-f]{7,64}$/;
+const changeAreas = ["staged", "unstaged", "untracked", "conflict"];
+
+function isChangeTarget(value: unknown): value is ChangeTarget {
+  if (typeof value !== "object" || value === null) return false;
+  const target = value as Record<string, unknown>;
+  if (typeof target.path !== "string" || !target.path) return false;
+  if (target.kind === "commit") return typeof target.hash === "string" && hashPattern.test(target.hash);
+  return target.kind === "worktree" && typeof target.worktreePath === "string" && Boolean(target.worktreePath) &&
+    typeof target.area === "string" && changeAreas.includes(target.area);
+}
 
 /** Runtime validation for untrusted webview messages. */
 export function parseWebviewMessage(value: unknown): WebviewMessage | null {
@@ -114,9 +159,12 @@ export function parseWebviewMessage(value: unknown): WebviewMessage | null {
   if (m.v !== PROTOCOL_VERSION || typeof m.type !== "string" || !WEBVIEW_TYPES.has(m.type)) {
     return null;
   }
-  if ((m.type === "commitFiles" || m.type === "openCommitFile") && !/^[0-9a-f]{7,64}$/.test(String(m.hash))) {
+  if (["commitFiles", "prefetchCommit", "openCommitFile"].includes(m.type) &&
+    (typeof m.hash !== "string" || !hashPattern.test(m.hash))) {
     return null;
   }
+  if (["fileDiff", "openChangedFile", "openFileDiff"].includes(m.type) && !isChangeTarget(m.target)) return null;
+  if (m.type === "fileDiff" && (typeof m.request !== "number" || !Number.isSafeInteger(m.request) || m.request < 1)) return null;
   if (m.type === "commitFiles" && m.offset !== undefined &&
     (typeof m.offset !== "number" || !Number.isSafeInteger(m.offset) || m.offset < 0)) {
     return null;
@@ -125,12 +173,15 @@ export function parseWebviewMessage(value: unknown): WebviewMessage | null {
     "worktreeChanges", "openWorktreeChange", "mergeIntoWorktree", "finishMerge", "abortMerge"].includes(m.type) && (typeof m.path !== "string" || !m.path)) {
     return null;
   }
-  if (m.type === "focusBranch" && (typeof m.name !== "string" || !m.name || (m.kind !== "local" && m.kind !== "remote"))) {
+  if (["focusBranch", "toggleFollowBranch", "mergeTo"].includes(m.type) && (typeof m.name !== "string" || !m.name || (m.kind !== "local" && m.kind !== "remote"))) {
     return null;
   }
+  if (m.type === "mergeTo" && m.targetPath !== undefined &&
+    (typeof m.targetPath !== "string" || !m.targetPath)) return null;
+  if ((m.type === "setFollowedOnly" || m.type === "setShowRemote") && typeof m.enabled !== "boolean") return null;
   if (m.type === "openWorktreeChange" && (
     typeof m.changePath !== "string" || !m.changePath ||
-    typeof m.area !== "string" || !["staged", "unstaged", "untracked", "conflict"].includes(m.area)
+    typeof m.area !== "string" || !changeAreas.includes(m.area)
   )) {
     return null;
   }

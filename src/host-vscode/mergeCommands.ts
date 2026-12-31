@@ -94,7 +94,18 @@ export function registerMergeCommands(context: vscode.ExtensionContext, store: R
     );
   };
 
-  register<BranchNode>("mergeBranch", (arg) => merge(arg?.kind === "branch" ? arg.branch : undefined));
+  register<BranchNode | { branch: Branch; targetPath?: string }>("mergeBranch", async (arg) => {
+    const source = arg && "branch" in arg ? arg.branch : undefined;
+    const targetPath = arg && "targetPath" in arg ? arg.targetPath : undefined;
+    const target = targetPath ? store.findWorktree(targetPath) : undefined;
+    if (!targetPath || target) await merge(source, target);
+  });
+  register<WorktreeNode | string>("mergeWorktreeBranch", async (arg) => {
+    const sourceTree = targetFor(arg);
+    const repo = sourceTree && store.repoForWorktree(sourceTree.path);
+    const source = repo?.branches.find((branch) => branch.kind === "local" && branch.name === sourceTree?.branch);
+    if (source) await merge(source);
+  });
   register<WorktreeNode | string>("mergeIntoWorktree", async (arg) => {
     const target = targetFor(arg);
     if (target) await merge(undefined, target);

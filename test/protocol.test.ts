@@ -18,6 +18,16 @@ describe("parseWebviewMessage", () => {
     expect(parseWebviewMessage({ v, type: "abortMerge" })).toBeNull();
   });
 
+  it("validates inline diff references, branch filters and directional merges", () => {
+    const target = { kind: "worktree", worktreePath: "/checkout", path: "file.txt", area: "unstaged" };
+    expect(parseWebviewMessage({ v, type: "fileDiff", request: 1, target })).not.toBeNull();
+    expect(parseWebviewMessage({ v, type: "fileDiff", request: 0, target })).toBeNull();
+    expect(parseWebviewMessage({ v, type: "openChangedFile", target: { ...target, area: "invalid" } })).toBeNull();
+    expect(parseWebviewMessage({ v, type: "toggleFollowBranch", name: "topic", kind: "local" })).not.toBeNull();
+    expect(parseWebviewMessage({ v, type: "setShowRemote", enabled: "false" })).toBeNull();
+    expect(parseWebviewMessage({ v, type: "mergeTo", name: "topic", kind: "local", targetPath: "/target" })).not.toBeNull();
+  });
+
   it("accepts valid and rejects bad messages", () => {
     expect(parseWebviewMessage({ v, type: "ready" })).not.toBeNull();
     expect(parseWebviewMessage({ v, type: "commitFiles", hash: "abcdef1" })).not.toBeNull();
