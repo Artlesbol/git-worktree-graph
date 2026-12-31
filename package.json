@@ -2,7 +2,7 @@
   "name": "git-worktree-graph",
   "displayName": "Git Worktree Graph",
   "description": "Git graph and source-control sidebar where worktrees and AGENTS.md are first-class citizens.",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "publisher": "Artlesbol",
   "license": "MIT",
   "repository": {
