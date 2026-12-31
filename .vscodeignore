@@ -3,8 +3,10 @@
 .tmp/**
 .worktree/**
 src/**
+test/**
 .gitignore
-tsconfig.json
+tsconfig*.json
+esbuild.mjs
+vite.config.ts
 **/*.map
-**/*.ts
 node_modules/**

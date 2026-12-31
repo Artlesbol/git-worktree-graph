@@ -1,8 +1,8 @@
 {
   "name": "git-worktree-graph",
   "displayName": "Git Worktree Graph",
-  "description": "Git graph that marks branches with worktrees, and lets you inspect and edit those worktree changes.",
-  "version": "0.0.1",
+  "description": "Git graph and source-control sidebar where worktrees and AGENTS.md are first-class citizens.",
+  "version": "0.1.0",
   "publisher": "Artlesbol",
   "license": "MIT",
   "repository": {
@@ -17,46 +17,318 @@
     "Other"
   ],
   "activationEvents": [
-    "onCommand:gitWorktreeGraph.open"
+    "onStartupFinished"
   ],
   "main": "./out/extension.js",
+  "bin": {
+    "gwg": "./out/cli.js"
+  },
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "gitWorktreeGraph",
+          "title": "Worktree Graph",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "gitWorktreeGraph": [
+        {
+          "id": "gitWorktreeGraph.worktrees",
+          "name": "Worktrees"
+        },
+        {
+          "id": "gitWorktreeGraph.branches",
+          "name": "Branches"
+        },
+        {
+          "id": "gitWorktreeGraph.agents",
+          "name": "AGENTS.md"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "gitWorktreeGraph.worktrees",
+        "contents": "No Git repository found in the current workspace.\n[Refresh](command:gitWorktreeGraph.refresh)",
+        "when": "!gitWorktreeGraph.hasRepo"
+      }
+    ],
     "commands": [
       {
         "command": "gitWorktreeGraph.open",
-        "title": "Open Git Worktree Graph",
-        "category": "Git Worktree Graph"
+        "title": "Open Graph",
+        "category": "Worktree Graph",
+        "icon": "$(git-merge)"
       },
       {
         "command": "gitWorktreeGraph.refresh",
-        "title": "Refresh Git Worktree Graph",
-        "category": "Git Worktree Graph"
+        "title": "Refresh",
+        "category": "Worktree Graph",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "gitWorktreeGraph.createWorktree",
+        "title": "Create Worktree...",
+        "category": "Worktree Graph",
+        "icon": "$(add)"
+      },
+      {
+        "command": "gitWorktreeGraph.removeWorktree",
+        "title": "Remove Worktree",
+        "category": "Worktree Graph",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "gitWorktreeGraph.pruneWorktrees",
+        "title": "Prune Stale Worktrees",
+        "category": "Worktree Graph"
+      },
+      {
+        "command": "gitWorktreeGraph.lockWorktree",
+        "title": "Lock Worktree",
+        "category": "Worktree Graph"
+      },
+      {
+        "command": "gitWorktreeGraph.unlockWorktree",
+        "title": "Unlock Worktree",
+        "category": "Worktree Graph"
+      },
+      {
+        "command": "gitWorktreeGraph.openWorktreeWindow",
+        "title": "Open Worktree in New Window",
+        "category": "Worktree Graph",
+        "icon": "$(empty-window)"
+      },
+      {
+        "command": "gitWorktreeGraph.revealInGraph",
+        "title": "Show in Graph",
+        "category": "Worktree Graph",
+        "icon": "$(git-commit)"
+      },
+      {
+        "command": "gitWorktreeGraph.copyPath",
+        "title": "Copy Path",
+        "category": "Worktree Graph"
+      },
+      {
+        "command": "gitWorktreeGraph.stage",
+        "title": "Stage",
+        "category": "Worktree Graph",
+        "icon": "$(add)"
+      },
+      {
+        "command": "gitWorktreeGraph.stageAll",
+        "title": "Stage All Changes",
+        "category": "Worktree Graph",
+        "icon": "$(diff-added)"
+      },
+      {
+        "command": "gitWorktreeGraph.unstage",
+        "title": "Unstage",
+        "category": "Worktree Graph",
+        "icon": "$(remove)"
+      },
+      {
+        "command": "gitWorktreeGraph.discard",
+        "title": "Discard Change",
+        "category": "Worktree Graph",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "gitWorktreeGraph.commit",
+        "title": "Commit...",
+        "category": "Worktree Graph",
+        "icon": "$(check)"
+      },
+      {
+        "command": "gitWorktreeGraph.openChange",
+        "title": "Open Change",
+        "category": "Worktree Graph"
+      },
+      {
+        "command": "gitWorktreeGraph.openAgents",
+        "title": "Open AGENTS.md",
+        "category": "Worktree Graph"
+      },
+      {
+        "command": "gitWorktreeGraph.compareAgentsWithMain",
+        "title": "Compare AGENTS.md with Main Worktree",
+        "category": "Worktree Graph",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "gitWorktreeGraph.createWorktreeForBranch",
+        "title": "Create Worktree for Branch",
+        "category": "Worktree Graph",
+        "icon": "$(add)"
       }
     ],
     "menus": {
-      "commandPalette": [
+      "view/title": [
         {
-          "command": "gitWorktreeGraph.open"
+          "command": "gitWorktreeGraph.open",
+          "when": "view == gitWorktreeGraph.worktrees",
+          "group": "navigation@1"
         },
         {
-          "command": "gitWorktreeGraph.refresh"
+          "command": "gitWorktreeGraph.createWorktree",
+          "when": "view == gitWorktreeGraph.worktrees",
+          "group": "navigation@2"
+        },
+        {
+          "command": "gitWorktreeGraph.refresh",
+          "when": "view =~ /^gitWorktreeGraph\\./",
+          "group": "navigation@3"
+        },
+        {
+          "command": "gitWorktreeGraph.pruneWorktrees",
+          "when": "view == gitWorktreeGraph.worktrees",
+          "group": "overflow@1"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "gitWorktreeGraph.openWorktreeWindow",
+          "when": "viewItem =~ /^worktree/",
+          "group": "inline@1"
+        },
+        {
+          "command": "gitWorktreeGraph.commit",
+          "when": "viewItem =~ /^worktree/",
+          "group": "inline@2"
+        },
+        {
+          "command": "gitWorktreeGraph.revealInGraph",
+          "when": "viewItem =~ /^worktree/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "gitWorktreeGraph.stageAll",
+          "when": "viewItem =~ /^worktree/",
+          "group": "navigation@2"
+        },
+        {
+          "command": "gitWorktreeGraph.copyPath",
+          "when": "viewItem =~ /^worktree/",
+          "group": "navigation@3"
+        },
+        {
+          "command": "gitWorktreeGraph.lockWorktree",
+          "when": "viewItem =~ /^worktree\\.linked$/",
+          "group": "manage@1"
+        },
+        {
+          "command": "gitWorktreeGraph.unlockWorktree",
+          "when": "viewItem == worktree.locked",
+          "group": "manage@1"
+        },
+        {
+          "command": "gitWorktreeGraph.removeWorktree",
+          "when": "viewItem =~ /^worktree\\.(linked|locked|prunable)$/",
+          "group": "manage@2"
+        },
+        {
+          "command": "gitWorktreeGraph.stage",
+          "when": "viewItem =~ /^change\\.(unstaged|untracked)$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "gitWorktreeGraph.unstage",
+          "when": "viewItem == change.staged",
+          "group": "inline@1"
+        },
+        {
+          "command": "gitWorktreeGraph.discard",
+          "when": "viewItem =~ /^change\\./",
+          "group": "inline@2"
+        },
+        {
+          "command": "gitWorktreeGraph.compareAgentsWithMain",
+          "when": "viewItem == agents.modified",
+          "group": "inline@1"
+        },
+        {
+          "command": "gitWorktreeGraph.createWorktreeForBranch",
+          "when": "viewItem =~ /^branch\\.nowt/",
+          "group": "inline@1"
+        },
+        {
+          "command": "gitWorktreeGraph.openWorktreeWindow",
+          "when": "viewItem == branch.wt",
+          "group": "inline@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "gitWorktreeGraph.stage",
+          "when": "false"
+        },
+        {
+          "command": "gitWorktreeGraph.unstage",
+          "when": "false"
+        },
+        {
+          "command": "gitWorktreeGraph.discard",
+          "when": "false"
+        },
+        {
+          "command": "gitWorktreeGraph.openChange",
+          "when": "false"
+        },
+        {
+          "command": "gitWorktreeGraph.openAgents",
+          "when": "false"
+        },
+        {
+          "command": "gitWorktreeGraph.compareAgentsWithMain",
+          "when": "false"
+        },
+        {
+          "command": "gitWorktreeGraph.createWorktreeForBranch",
+          "when": "false"
         }
       ]
+    },
+    "configuration": {
+      "title": "Git Worktree Graph",
+      "properties": {
+        "gitWorktreeGraph.worktreeDir": {
+          "type": "string",
+          "default": ".worktree",
+          "description": "Directory (relative to the main repository root) where new worktrees are created."
+        },
+        "gitWorktreeGraph.showIgnoredAgents": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show AGENTS.md files that are ignored by git (local-only)."
+        },
+        "gitWorktreeGraph.graphPageSize": {
+          "type": "number",
+          "default": 1000,
+          "description": "Number of commits loaded per page in the graph."
+        }
+      }
     }
   },
   "scripts": {
     "vscode:prepublish": "npm run compile",
-    "compile": "tsc -p ./",
-    "watch": "tsc -watch -p ./",
-    "check": "tsc -p ./ --noEmit",
-    "test": "vitest run"
+    "compile": "node esbuild.mjs && vite build",
+    "watch": "node esbuild.mjs --watch",
+    "check": "tsc -p ./ --noEmit && tsc -p tsconfig.webview.json --noEmit",
+    "test": "vitest run",
+    "package": "npx @vscode/vsce package --no-dependencies"
+  },
+  "dependencies": {
+    "preact": "^11.3.0"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
     "@types/node": "^24.19.5",
     "@types/vscode": "^1.85.0",
     "esbuild": "^0.28.2",
-    "preact": "^11.3.0",
     "typescript": "^5.9.3",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
