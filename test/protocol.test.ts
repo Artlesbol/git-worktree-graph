@@ -2,6 +2,13 @@ import { describe, expect, it } from "vitest";
 import { PROTOCOL_VERSION as v, parseWebviewMessage } from "../src/protocol/messages";
 
 describe("parseWebviewMessage", () => {
+  it("accepts a branch jump without a worktree path", () => {
+    const message = { v, type: "focusBranch", name: "feat/prefill-prologue", kind: "local" };
+    expect(parseWebviewMessage(message)).toEqual(message);
+    expect(parseWebviewMessage({ ...message, kind: "tag" })).toBeNull();
+    expect(parseWebviewMessage({ v, type: "focusWorktree" })).toBeNull();
+  });
+
   it("accepts valid and rejects bad messages", () => {
     expect(parseWebviewMessage({ v, type: "ready" })).not.toBeNull();
     expect(parseWebviewMessage({ v, type: "commitFiles", hash: "abcdef1" })).not.toBeNull();

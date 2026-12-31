@@ -97,10 +97,9 @@ export function parseWebviewMessage(value: unknown): WebviewMessage | null {
   if ((m.type === "commitFiles" || m.type === "openCommitFile") && !/^[0-9a-f]{7,64}$/.test(String(m.hash))) {
     return null;
   }
-  if ("path" in m || ["revealWorktree", "openWorktreeWindow", "selectRepository",
-    "focusWorktree",
-  "focusBranch", "worktreeChanges", "openWorktreeChange"].includes(m.type)) {
-    if (typeof m.path !== "string" || !m.path) return null;
+  if (["revealWorktree", "openWorktreeWindow", "selectRepository", "focusWorktree",
+    "worktreeChanges", "openWorktreeChange"].includes(m.type) && (typeof m.path !== "string" || !m.path)) {
+    return null;
   }
   if (m.type === "focusBranch" && (typeof m.name !== "string" || !m.name || (m.kind !== "local" && m.kind !== "remote"))) {
     return null;
