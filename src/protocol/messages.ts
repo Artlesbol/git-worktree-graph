@@ -2,6 +2,16 @@ import type { Branch, ChangeArea, CommitPeople, DiffPreview, FileChange, FileLin
 
 export const PROTOCOL_VERSION = 1;
 export const COMMIT_FILE_PAGE_SIZE = 60;
+export const MAX_COLUMN_WIDTH = 4096;
+
+// Commit message fills the remaining space at any window width.
+export type ColumnWidths = Partial<Record<"graph" | "author" | "date" | "commit", number>>;
+
+export function isColumnWidths(value: unknown): value is ColumnWidths {
+  return typeof value === "object" && value !== null && !Array.isArray(value) &&
+    Object.entries(value).every(([key, width]) => ["graph", "author", "date", "commit"].includes(key) &&
+      Number.isInteger(width) && width > 0 && width <= MAX_COLUMN_WIDTH);
+}
 
 export interface WorktreeSummary {
   path: string;
@@ -78,6 +88,7 @@ export type HostMessage =
       historyLabel?: string;
       cachePageBytes?: number;
     }
+  | { v: number; type: "columnWidths"; widths: ColumnWidths }
   | { v: number; type: "branchPreferences"; repositoryRoot: string; preferences: BranchPreferences }
   | { v: number; type: "focus"; repositoryRoot: string; focus: GraphFocus; focusedChanges?: WorktreeChangePage }
   | {
@@ -91,6 +102,7 @@ export type HostMessage =
 /** Webview -> Host */
 export type WebviewMessage =
   | { v: number; type: "ready" }
+  | { v: number; type: "setColumnWidths"; widths: ColumnWidths }
   | { v: number; type: "refresh" }
   | { v: number; type: "selectRepository"; path: string }
   | { v: number; type: "loadMore" }
@@ -114,6 +126,7 @@ export type WebviewMessage =
 
 const WEBVIEW_TYPES = new Set([
   "ready",
+  "setColumnWidths",
   "refresh",
   "selectRepository",
   "loadMore",
@@ -162,6 +175,7 @@ export function parseWebviewMessage(value: unknown): WebviewMessage | null {
   if (m.v !== PROTOCOL_VERSION || typeof m.type !== "string" || !WEBVIEW_TYPES.has(m.type)) {
     return null;
   }
+  if (m.type === "setColumnWidths" && !isColumnWidths(m.widths)) return null;
   if (["commitFiles", "prefetchCommit", "openCommitFile"].includes(m.type) &&
     (typeof m.hash !== "string" || !hashPattern.test(m.hash))) {
     return null;

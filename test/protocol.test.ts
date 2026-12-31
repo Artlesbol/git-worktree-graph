@@ -2,6 +2,15 @@ import { describe, expect, it } from "vitest";
 import { PROTOCOL_VERSION as v, parseWebviewMessage } from "../src/protocol/messages";
 
 describe("parseWebviewMessage", () => {
+  it("only accepts bounded pixel widths for known fixed columns", () => {
+    const message = { v, type: "setColumnWidths", widths: { graph: 150, date: 98 } };
+    expect(parseWebviewMessage(message)).toEqual(message);
+    expect(parseWebviewMessage({ ...message, widths: {} })).not.toBeNull();
+    for (const widths of [null, [], { graph: "50px" }, { date: -1 }, { author: 5.5 }, { commit: 4097 }, { message: 450 }]) {
+      expect(parseWebviewMessage({ ...message, widths })).toBeNull();
+    }
+  });
+
   it("accepts a branch jump without a worktree path", () => {
     const message = { v, type: "focusBranch", name: "feat/prefill-prologue", kind: "local" };
     expect(parseWebviewMessage(message)).toEqual(message);

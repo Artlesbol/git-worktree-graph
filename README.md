@@ -11,6 +11,12 @@ A Git Graph–style VS Code extension where **worktrees** and **AGENTS.md** are 
 - **Graph** (`Worktree Graph: Open Graph`): lane-based commit graph (virtualised), branch/tag badges, worktree HEAD markers, worktrees with a checked-out branch highlighted, commit file list with diffs.
 - **`gwg` CLI** reuses the same core: `gwg worktrees|branches|agents [path]` prints JSON — handy for scripts and agents.
 
+## Reading the graph
+
+Drag a header divider to resize adjacent columns. Double-click the divider to restore their default widths. With a divider focused, use the arrow keys to resize, hold Shift for one-pixel steps, or press Enter to reset. Each workspace remembers its column widths.
+
+Click a commit to expand its details across the four columns beside the graph. The card shows the full message and both Git identities with timestamps. Identical author and committer details share a line. Each file shows its total additions and deletions, even when the inline diff is truncated. Git marks binary changes separately.
+
 ## Architecture
 
 ```

@@ -6,6 +6,7 @@ import {
   COMMIT_FILE_PAGE_SIZE,
   DEFAULT_BRANCH_PREFERENCES,
   ChangeTarget,
+  ColumnWidths,
   CommitFile,
   GraphBranch,
   GraphFocus,
@@ -19,6 +20,8 @@ import { ByteLru, DEFAULT_CACHE_BUDGET_MIB, cacheBudgets } from "../protocol/mem
 import { BranchPicker } from "./branchPicker";
 import { BranchMenu, BranchMenuItem } from "./branchMenu";
 import { FilePreviews } from "./filePreviews";
+import { columnLayout } from "./columnLayout";
+import { GraphColumns } from "./graphColumns";
 import { rowLayout } from "./rowLayout";
 import "./style.css";
 
@@ -32,7 +35,6 @@ const send = (m: DistributiveOmit<WebviewMessage, "v">) =>
   vscode.postMessage({ v: PROTOCOL_VERSION, ...m } as WebviewMessage);
 
 const ROW_H = 26;
-const LANE_W = 14;
 const PALETTE = ["#4fc1ff", "#c586c0", "#dcdcaa", "#4ec9b0", "#ce9178", "#9cdcfe", "#d7ba7d", "#b5cea8"];
 
 type State = Extract<HostMessage, { type: "state" }>;
@@ -62,6 +64,8 @@ function App() {
   const [changes, setChanges] = useState<WorktreeChangePage | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(600);
+  const [listWidth, setListWidth] = useState(window.innerWidth);
+  const [widths, setWidths] = useState<ColumnWidths>({});
   const [detailHeight, setDetailHeight] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const detailRef = useRef<HTMLDivElement>(null);
@@ -84,7 +88,7 @@ function App() {
   const layout = rowLayout(ROW_H, expandedIndex, detailHeight);
   const first = Math.max(0, layout.indexAt(scrollTop) - 10);
   const last = Math.min(rows.length, layout.indexAt(scrollTop + height) + 11);
-  const graphW = Math.max(52, (state?.laneCount ?? 1) * LANE_W + 8);
+  const grid = columnLayout(listWidth, state?.laneCount ?? 1, widths);
 
   useEffect(() => {
     const applyFocus = (requested: GraphFocus, details?: WorktreeChangePage) => {
@@ -99,7 +103,9 @@ function App() {
     const onMessage = (e: MessageEvent<HostMessage>) => {
       const m = e.data;
       if (m?.v !== PROTOCOL_VERSION) return;
-      if (m.type === "state") {
+      if (m.type === "columnWidths") {
+        setWidths(m.widths);
+      } else if (m.type === "state") {
         setError(null);
         if (latestState.current?.repositoryRoot !== m.repositoryRoot) {
           setSelection(null);
@@ -134,7 +140,12 @@ function App() {
     window.addEventListener("message", onMessage);
     send({ type: "ready" });
     const list = listRef.current!;
-    const observer = new ResizeObserver(() => setHeight(list.clientHeight));
+    const measure = () => {
+      setHeight(list.clientHeight);
+      setListWidth(list.clientWidth);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(list);
     return () => {
       observer.disconnect();
@@ -309,20 +320,18 @@ function App() {
       {selectedWorktree && focus?.worktreePath && expandedIndex < 0 && !state?.hasMore && (
         <div class="history-scope">No commit available for {selectedWorktree.name}.</div>
       )}
-      <div class="list" ref={listRef} style={{ "--graph-width": `${graphW}px` }}
+      <div class={`list${grid.sizes.author ? "" : " hide-author"}${grid.sizes.date ? "" : " hide-date"}`}
+        ref={listRef} style={{ "--tracks": grid.tracks, "--table-width": `${grid.tableWidth}px` }}
         onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
       >
-        <div class="graph-grid graph-columns">
-          <span class="graph-column-label">Graph</span>
-          <span class="message-column-label">Commit message</span>
-          <span class="column-meta column-author">Author</span>
-          <span class="column-meta column-date">Date</span>
-          <span class="column-meta">Commit</span>
-        </div>
+        <GraphColumns grid={grid} onResize={(next, save) => {
+          setWidths(next);
+          if (save) send({ type: "setColumnWidths", widths: next });
+        }} />
         {branchPreferences.followedOnly && rows.length === 0 && (
           <div class="muted branch-empty">No followed branches are visible with the current filters.</div>
         )}
-        <div style={{ height: `${layout.top(rows.length) + (state?.hasMore ? 40 : 0)}px`, position: "relative" }}>
+        <div class="graph-rows" style={{ height: `${layout.top(rows.length) + (state?.hasMore ? 40 : 0)}px` }}>
           {rows.slice(first, last).map((row, i) => {
             const idx = first + i;
             const expanded = idx === expandedIndex;
@@ -358,7 +367,7 @@ function App() {
                 }}
                 onClick={() => selectCommit(row, idx)}
               >
-                <GraphCell row={row} width={graphW} />
+                <GraphCell row={row} width={grid.sizes.graph} step={grid.step} />
                 <div class="info">
                   {row.worktreeHeads.flatMap((wtPath) => {
                     const wt = wtByPath.get(wtPath);
@@ -389,7 +398,7 @@ function App() {
           })}
           {selectedRow && (
             <div class="graph-grid detail-row" ref={detailRef} style={{ top: `${layout.insertAt}px` }}>
-              <LaneContinuation row={selectedRow} width={graphW} />
+              <LaneContinuation row={selectedRow} width={grid.sizes.graph} step={grid.step} />
               <section id="graph-detail" class="detail-card" aria-label={selectedWorktree ? "Worktree details" : "Commit details"}>
                 {selectedWorktree ? (
                   <WorktreeCard worktree={selectedWorktree} details={changes?.path === selectedWorktree.path ? changes : undefined}
@@ -549,9 +558,10 @@ function WorktreeCard({ worktree: wt, details, onCommit }: {
 const previewFile = (target: ChangeTarget, request: number) => send({ type: "fileDiff", target, request });
 const openFile = (target: ChangeTarget, diff: boolean) => send({ type: diff ? "openFileDiff" : "openChangedFile", target });
 
-const laneX = (lane: number) => lane * LANE_W + LANE_W / 2 + 2;
+type LaneProps = { row: GraphRow; width: number; step: number };
+const laneX = (lane: number, step: number) => (lane + 0.5) * step + 3;
 
-function LaneContinuation({ row, width }: { row: GraphRow; width: number }) {
+function LaneContinuation({ row, width, step }: LaneProps) {
   const outgoing = new Map<number, number>();
   for (const edge of row.edges) {
     if (edge.kind === "pass" || (edge.kind === "out" && !outgoing.has(edge.to))) {
@@ -562,7 +572,7 @@ function LaneContinuation({ row, width }: { row: GraphRow; width: number }) {
     <div class="detail-gutter" style={{ width: `${width}px` }} aria-hidden="true">
       <svg width={width} height="100%">
         {[...outgoing].map(([lane, color]) => (
-          <line key={lane} x1={laneX(lane)} x2={laneX(lane)} y1="0" y2="100%"
+          <line key={lane} x1={laneX(lane, step)} x2={laneX(lane, step)} y1="0" y2="100%"
             stroke={PALETTE[color % PALETTE.length]} stroke-width="2" />
         ))}
       </svg>
@@ -570,8 +580,8 @@ function LaneContinuation({ row, width }: { row: GraphRow; width: number }) {
   );
 }
 
-const GraphCell = memo(function GraphCell({ row, width }: { row: GraphRow; width: number }) {
-  const x = laneX;
+const GraphCell = memo(function GraphCell({ row, width, step }: LaneProps) {
+  const x = (lane: number) => laneX(lane, step);
   const mid = ROW_H / 2;
   const line = (e: GraphEdge, i: number) => {
     const color = PALETTE[e.color % PALETTE.length];

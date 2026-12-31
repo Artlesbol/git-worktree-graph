@@ -14,6 +14,7 @@ import {
   WorktreeChangePage,
   WorktreeSummary,
   branchKey,
+  isColumnWidths,
   parseWebviewMessage,
 } from "../protocol/messages";
 import { ByteLru, DEFAULT_CACHE_BUDGET_MIB, cacheBudgets } from "../protocol/memoryCache";
@@ -24,6 +25,7 @@ type ResolvedChange =
   | { kind: "worktree"; root: string; change: FileChange };
 
 const PREFERENCES_KEY = "gitWorktreeGraph.branchViews";
+const COLUMN_WIDTHS_KEY = "gitWorktreeGraph.columnWidths";
 const DEFAULT_BUDGETS = cacheBudgets(DEFAULT_CACHE_BUDGET_MIB);
 
 export class GraphPanel {
@@ -114,9 +116,15 @@ export class GraphPanel {
     }
     try {
       switch (msg.type) {
-        case "ready":
+        case "ready": {
           this.ready = true;
+          const widths = this.context.workspaceState.get(COLUMN_WIDTHS_KEY);
+          if (isColumnWidths(widths)) this.post({ v: PROTOCOL_VERSION, type: "columnWidths", widths });
           await this.push();
+          break;
+        }
+        case "setColumnWidths":
+          await this.context.workspaceState.update(COLUMN_WIDTHS_KEY, msg.widths);
           break;
         case "refresh":
           await this.store.refresh();
