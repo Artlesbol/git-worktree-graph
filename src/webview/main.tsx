@@ -66,7 +66,7 @@ function App() {
   const layout = rowLayout(ROW_H, expandedIndex, detailHeight);
   const first = Math.max(0, layout.indexAt(scrollTop) - 10);
   const last = Math.min(rows.length, layout.indexAt(scrollTop + height) + 11);
-  const graphW = Math.max(1, state?.laneCount ?? 1) * LANE_W + 8;
+  const graphW = Math.max(52, (state?.laneCount ?? 1) * LANE_W + 8);
 
   useEffect(() => {
     const onMessage = (e: MessageEvent<HostMessage>) => {
@@ -142,7 +142,7 @@ function App() {
 
   const selectCommit = (row: GraphRow, index: number) => {
     const hash = row.commit.hash;
-    if (selectedHash === hash && !selectedWorktree) {
+    if (selectedHash === hash) {
       setSelection(null);
       setFocus(null);
       return;
@@ -162,24 +162,21 @@ function App() {
   return (
     <div class="app">
       <header class="graph-toolbar">
-        <div class="toolbar-heading">
-          <strong>Worktree Graph</strong>
-          {repositories.length > 1 && (
-            <div class="repository-picker" title={repositoryRoot}>
-              <select class="toolbar-control" aria-label="Repository" value={repositoryRoot}
-                onChange={(e) => send({ type: "selectRepository", path: e.currentTarget.value })}
-              >
-                {repositories.map((repo) => (
-                  <option key={repo.root} value={repo.root} title={repo.root}>
-                    {repositories.some((other) => other !== repo && other.name === repo.name)
-                      ? `${repo.name} — ${repo.root}`
-                      : repo.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-        </div>
+        {repositories.length > 1 && (
+          <div class="repository-picker" title={repositoryRoot}>
+            <select class="toolbar-control" aria-label="Repository" value={repositoryRoot}
+              onChange={(e) => send({ type: "selectRepository", path: e.currentTarget.value })}
+            >
+              {repositories.map((repo) => (
+                <option key={repo.root} value={repo.root} title={repo.root}>
+                  {repositories.some((other) => other !== repo && other.name === repo.name)
+                    ? `${repo.name} — ${repo.root}`
+                    : repo.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         {Boolean(state?.branches?.length) && (
           <BranchPicker key={repositoryRoot} branches={state?.branches ?? []}
             onSelect={(branch) => send({ type: "focusBranch", name: branch.name, kind: branch.kind })}
@@ -199,7 +196,16 @@ function App() {
       {selectedWorktree && focus?.worktreePath && expandedIndex < 0 && !state?.hasMore && (
         <div class="history-scope">No commit available for {selectedWorktree.name}.</div>
       )}
-      <div class="list" ref={listRef} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
+      <div class="list" ref={listRef} style={{ "--graph-width": `${graphW}px` }}
+        onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+      >
+        <div class="graph-grid graph-columns">
+          <span class="graph-column-label">Graph</span>
+          <span class="message-column-label">Commit message</span>
+          <span class="column-meta column-author">Author</span>
+          <span class="column-meta column-date">Date</span>
+          <span class="column-meta">Commit</span>
+        </div>
         <div style={{ height: `${layout.top(rows.length) + (state?.hasMore ? 40 : 0)}px`, position: "relative" }}>
           {rows.slice(first, last).map((row, i) => {
             const idx = first + i;
@@ -221,10 +227,17 @@ function App() {
               </button>
             );
             return (
-              <div key={row.commit.hash} class={`row ${expanded ? "sel" : ""} ${expanded && selectedWorktree ? "wt-active" : ""}`}
+              <div key={row.commit.hash} class={`graph-grid row ${expanded ? "sel" : ""} ${expanded && selectedWorktree ? "wt-active" : ""}`}
                 style={{ top: `${layout.top(idx)}px`, height: `${ROW_H}px` }} onClick={() => selectCommit(row, idx)}
               >
                 <GraphCell row={row} width={graphW} />
+                <button type="button" class="expand-toggle"
+                  aria-expanded={expanded} aria-controls={expanded ? "graph-detail" : undefined}
+                  aria-label={`${expanded ? "Collapse" : "Expand"} details for ${row.commit.subject}`}
+                  onClick={(e) => { e.stopPropagation(); selectCommit(row, idx); }}
+                >
+                  <span class="commit-chevron" aria-hidden="true" />
+                </button>
                 <div class="info">
                   {row.worktreeHeads.flatMap((wtPath) => {
                     const wt = wtByPath.get(wtPath);
@@ -237,21 +250,16 @@ function App() {
                       <span key={ref.kind + ref.name} class={`badge ${ref.kind}`}>{ref.name}</span>
                     );
                   })}
-                  <button type="button" class="commit-subject" title={row.commit.subject}
-                    aria-expanded={expanded && !selectedWorktree} aria-controls={expanded ? "graph-detail" : undefined}
-                  >
-                    <span class="commit-chevron" aria-hidden="true">{expanded ? "▾" : "›"}</span>
-                    <span class="subject">{row.commit.subject}</span>
-                  </button>
+                  <span class="subject" title={row.commit.subject}>{row.commit.subject}</span>
                 </div>
-                <span class="meta">{row.commit.author}</span>
-                <span class="meta">{row.commit.date.slice(0, 10)}</span>
-                <span class="meta mono">{row.commit.hash.slice(0, 7)}</span>
+                <span class="column-meta meta column-author" title={row.commit.author}>{row.commit.author}</span>
+                <span class="column-meta meta column-date">{row.commit.date.slice(0, 10)}</span>
+                <span class="column-meta meta mono" title={row.commit.hash}>{row.commit.hash.slice(0, 7)}</span>
               </div>
             );
           })}
           {selectedRow && (
-            <div class="detail-row" ref={detailRef} style={{ top: `${layout.insertAt}px` }}>
+            <div class="graph-grid detail-row" ref={detailRef} style={{ top: `${layout.insertAt}px` }}>
               <LaneContinuation row={selectedRow} width={graphW} />
               <section id="graph-detail" class="detail-card" aria-label={selectedWorktree ? "Worktree details" : "Commit details"}>
                 {selectedWorktree ? (

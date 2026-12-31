@@ -19,22 +19,14 @@ body.vscode-light, body.vscode-high-contrast-light { color-scheme: light; }
   --toolbar-border: var(--vscode-contrastBorder, var(--vscode-panel-border));
   --toolbar-control-bg: var(--vscode-button-secondaryBackground);
   --toolbar-control-fg: var(--vscode-button-secondaryForeground);
-  display: grid;
-  grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 5px 10px;
   background: var(--vscode-sideBar-background, var(--vscode-editor-background));
   border-bottom: 1px solid var(--toolbar-border);
 }
-.toolbar-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-  min-inline-size: 0;
-}
-.toolbar-heading strong { font-weight: 600; }
 .toolbar-control {
   box-sizing: border-box;
   min-block-size: 24px;
@@ -80,33 +72,76 @@ body.vscode-light, body.vscode-high-contrast-light { color-scheme: light; }
   background: var(--vscode-dropdown-background, var(--toolbar-control-bg));
   color: var(--vscode-dropdown-foreground, var(--toolbar-control-fg));
 }
-.toolbar-refresh { font-weight: 600; grid-column: -2; }
+.toolbar-refresh { font-weight: 600; margin-inline-start: auto; }
 .error { color: var(--vscode-errorForeground); padding: 6px 10px; }
-.list { flex: 1; min-height: 0; overflow: auto; position: relative; overflow-anchor: none; }
-.row { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap; }
+.list {
+  --author-width: clamp(74px, 11vw, 120px);
+  --date-width: 92px;
+  --commit-width: 76px;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+  overflow-anchor: none;
+}
+.graph-grid {
+  display: grid;
+  grid-template-columns: var(--graph-width) 24px minmax(0, 1fr) var(--author-width) var(--date-width) var(--commit-width);
+  align-items: center;
+  padding-inline-end: 10px;
+  white-space: nowrap;
+}
+.graph-columns {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  min-block-size: 26px;
+  border-bottom: 1px solid var(--vscode-panel-border);
+  background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.88em;
+  font-weight: 600;
+}
+.graph-column-label { padding-inline-start: 8px; }
+.message-column-label { grid-column: 3; overflow: hidden; text-overflow: ellipsis; }
+.column-meta { padding-inline-start: 8px; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 560px) {
+  .list { --author-width: 0px; }
+  .column-author { grid-column: 4; visibility: hidden; padding: 0; }
+}
+@media (max-width: 420px) {
+  .list { --date-width: 0px; }
+  .column-date { grid-column: 5; visibility: hidden; padding: 0; }
+}
+.row { position: absolute; inset-inline: 0; cursor: pointer; }
 .row:hover { background: var(--vscode-list-hoverBackground); }
 .row.sel { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
 .row.wt-active { box-shadow: inset 3px 0 var(--vscode-focusBorder); }
-.graph { flex: none; }
-.info { display: flex; align-items: center; flex: 1; min-width: 0; overflow: hidden; }
-.commit-subject {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex: 1 1 auto;
-  min-width: 2em;
-  border-radius: 3px;
+.graph { display: block; }
+.info { display: flex; align-items: center; min-width: 0; overflow: hidden; }
+.expand-toggle {
+  display: grid;
+  place-items: center;
+  inline-size: 20px;
+  block-size: 20px;
+  justify-self: center;
+  padding: 0;
+  border-radius: 4px;
   background: transparent;
   color: inherit;
-  font: inherit;
-  text-align: start;
 }
-.commit-subject:hover { background: transparent; }
-.commit-subject:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
-.commit-chevron { flex: none; opacity: 0.7; }
-.subject { overflow: hidden; text-overflow: ellipsis; }
-.meta { flex: none; opacity: 0.7; width: 110px; overflow: hidden; text-overflow: ellipsis; }
-.meta.mono { width: 60px; }
+.expand-toggle:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.commit-chevron {
+  display: block;
+  inline-size: 5px;
+  block-size: 5px;
+  border: solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+.expand-toggle[aria-expanded="true"] .commit-chevron { transform: translateY(-1px) rotate(135deg); }
+.subject { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.meta { opacity: 0.7; }
 .mono { font-family: var(--vscode-editor-font-family); }
 .badge { display: inline-block; padding: 0 6px; margin-right: 4px; border-radius: 8px; font-size: 11px; line-height: 16px; background: #3a3d41; color: #ddd; }
 .badge.branch { background: #1f6f43; }
@@ -136,14 +171,12 @@ body.vscode-light, body.vscode-high-contrast-light { color-scheme: light; }
 .detail-row {
   position: absolute;
   inset-inline: 0;
-  display: flex;
   align-items: stretch;
-  padding-inline-end: 12px;
 }
 .detail-gutter { position: relative; flex: none; }
 .detail-gutter svg { position: absolute; inset: 0; display: block; }
 .detail-card {
-  flex: 1;
+  grid-column: 2 / -1;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -154,7 +187,7 @@ body.vscode-light, body.vscode-high-contrast-light { color-scheme: light; }
   background: var(--vscode-sideBar-background, var(--vscode-editor-background));
   overflow: hidden;
 }
-.detail-header { padding: 7px 10px; min-width: 0; }
+.detail-header { padding: 7px 10px; min-width: 0; white-space: normal; }
 .detail-heading { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
 .detail-status { font-weight: 600; color: var(--vscode-descriptionForeground); }
 .detail-dirty { color: var(--vscode-editorWarning-foreground); }
@@ -196,7 +229,7 @@ body.vscode-light, body.vscode-high-contrast-light { color-scheme: light; }
 .st-R { color: var(--vscode-gitDecoration-renamedResourceForeground, #58a6ff); }
 .muted { color: var(--vscode-descriptionForeground); padding: 3px 4px; }
 
-.branch-picker { position: relative; justify-self: start; width: min(100%, 32ch); }
+.branch-picker { position: relative; flex: 0 1 32ch; min-width: 105px; }
 .branch-search {
   width: 100%;
   padding-inline-end: 26px;
@@ -259,7 +292,7 @@ body.vscode-light, body.vscode-high-contrast-light { color-scheme: light; }
   opacity: 1;
 }
 @media (max-width: 520px) {
-  .graph-toolbar { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
-  .branch-picker { grid-column: 1 / -1; grid-row: 2; width: min(100%, 40ch); }
+  .graph-toolbar { gap: 4px 8px; }
+  .branch-picker { flex: 1 1 105px; }
   .branch-options { width: min(70vw, 50ch); }
 }
