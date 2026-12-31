@@ -1,0 +1,99 @@
+import { afterEach, describe, expect, it } from "vitest";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { GitRunner, RepoStore } from "../src/core";
+import { cleanup, git, makeRepo, tmpDir, write } from "./helpers";
+
+const dirs: string[] = [];
+afterEach(() => {
+  cleanup(...dirs.splice(0));
+});
+const track = (d: string) => (dirs.push(d), d);
+
+const names = (s: RepoStore) =>
+  s.snapshot!.worktrees.map((w) => [path.basename(w.path), w.branch]).sort();
+
+describe("worktree discovery", () => {
+  it("finds worktrees in a gitignored .worktree dir and outside the repo", async () => {
+    const root = track(makeRepo());
+    write(root, ".gitignore", ".worktree/\n");
+    git(root, "add", "-A");
+    git(root, "commit", "-qm", "ignore");
+    git(root, "worktree", "add", "-q", "-b", "inner", path.join(root, ".worktree", "inner"));
+    const outside = track(tmpDir());
+    git(root, "worktree", "add", "-q", "-b", "outer", path.join(outside, "outer"));
+
+    const store = new RepoStore(new GitRunner(), root);
+    await store.refresh();
+    const snap = store.snapshot!;
+    expect(snap.worktrees).toHaveLength(3);
+    expect(snap.worktrees.find((w) => w.isMain)!.path).toBe(root);
+    expect(snap.branches.find((b) => b.name === "inner")!.worktreePath).toBe(
+      path.join(root, ".worktree", "inner"),
+    );
+    expect(snap.branches.find((b) => b.name === "outer")!.worktreePath).toBe(
+      path.join(outside, "outer"),
+    );
+    expect(snap.branches.find((b) => b.name === "main")!.worktreePath).toBe(root);
+  });
+
+  it("resolves the same repo when started from inside a linked worktree", async () => {
+    const root = track(makeRepo());
+    git(root, "worktree", "add", "-q", "-b", "f", path.join(root, ".worktree", "f"));
+    const store = new RepoStore(new GitRunner(), path.join(root, ".worktree", "f"));
+    await store.refresh();
+    expect(store.snapshot!.root).toBe(root);
+    expect(names(store)).toEqual(
+      [
+        ["f", "f"],
+        [path.basename(root), "main"],
+      ].sort(),
+    );
+  });
+
+  it("reports detached, locked and prunable worktrees", async () => {
+    const root = track(makeRepo());
+    const a = path.join(root, ".worktree", "a");
+    const b = path.join(root, ".worktree", "b");
+    git(root, "worktree", "add", "-q", "--detach", a);
+    git(root, "worktree", "add", "-q", "-b", "b", b);
+    git(root, "worktree", "lock", b);
+    git(root, "worktree", "add", "-q", "-b", "gone", path.join(root, ".worktree", "gone"));
+    fs.rmSync(path.join(root, ".worktree", "gone"), { recursive: true });
+
+    const store = new RepoStore(new GitRunner(), root);
+    await store.refresh();
+    const by = (n: string) => store.snapshot!.worktrees.find((w) => path.basename(w.path) === n)!;
+    expect(by("a")).toMatchObject({ detached: true, branch: null });
+    expect(by("b").locked).toBe(true);
+    expect(by("gone").prunable).toBe(true);
+    expect(by("gone").status).toBeNull();
+  });
+
+  it("handles symlinked paths by realpath", async () => {
+    const root = track(makeRepo());
+    const link = path.join(tmpDir(), "link");
+    track(path.dirname(link));
+    fs.symlinkSync(root, link);
+    const store = new RepoStore(new GitRunner(), link);
+    await store.refresh();
+    expect(store.snapshot!.root).toBe(root);
+    expect(store.snapshot!.worktrees).toHaveLength(1);
+  });
+
+  it("returns null outside a repo", async () => {
+    const d = track(tmpDir());
+    const store = new RepoStore(new GitRunner(), d);
+    expect(await store.refresh()).toBeNull();
+  });
+
+  it("exposes metadata watch targets outside the working trees", async () => {
+    const root = track(makeRepo());
+    git(root, "worktree", "add", "-q", "-b", "f", path.join(root, ".worktree", "f"));
+    const store = new RepoStore(new GitRunner(), root);
+    await store.refresh();
+    const t = store.watchTargets();
+    expect(t).toContain(path.join(root, ".git", "worktrees"));
+    expect(t).toContain(path.join(root, ".git", "worktrees", "f", "HEAD"));
+  });
+});
