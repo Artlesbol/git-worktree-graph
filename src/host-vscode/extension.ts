@@ -28,7 +28,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const runner = new GitRunner();
   const ops = new GitOps(runner);
-  const store = new RepoStore(runner, folder.uri.fsPath, true, () => (vscode.workspace.workspaceFolders ?? []).slice(1).map((f) => f.uri.fsPath));
+  const store = new RepoStore(
+    runner, folder.uri.fsPath, true,
+    () => (vscode.workspace.workspaceFolders ?? []).slice(1).map((f) => f.uri.fsPath),
+    async (root) => {
+      const workspace = vscode.workspace.workspaceFolders?.find((f) => f.uri.fsPath === root);
+      if (!workspace) return [];
+      // null disables files.exclude, which normally hides .git. A linked
+      // worktree has a .git file, whereas a regular clone has .git/HEAD.
+      const pattern = new vscode.RelativePattern(workspace, "{**/.git/HEAD,**/.git}");
+      return (await vscode.workspace.findFiles(pattern, null)).map((uri) => uri.fsPath);
+    },
+  );
 
   const worktreesProvider = new WorktreesProvider(store);
   const worktreesView = vscode.window.createTreeView("gitWorktreeGraph.worktrees", {
@@ -60,9 +71,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     GraphPanel.refresh();
   });
 
-  const refresh = () => store.refresh().catch((e) => vscode.window.showErrorMessage(String(e)));
-  context.subscriptions.push(new MetadataWatcher(store, () => void refresh()));
+  const refresh = (reuseDiscovery = false) => store.refresh({ reuseDiscovery }).catch((e) => vscode.window.showErrorMessage(String(e)));
+  context.subscriptions.push(new MetadataWatcher(store, () => void refresh(true)));
   context.subscriptions.push(
+    vscode.workspace.onDidChangeWorkspaceFolders(() => void refresh()),
     vscode.window.onDidChangeWindowState((s) => s.focused && void refresh()),
     vscode.workspace.onDidSaveTextDocument((doc) => {
       const wt = owningWorktree(store, doc.uri.fsPath);

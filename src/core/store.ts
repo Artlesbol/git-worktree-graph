@@ -11,6 +11,7 @@ import {
   realpathSafe,
   resolveRepo,
   discoverAgents,
+  workspaceRepoCandidates,
 } from "./services/discovery";
 
 export interface StoreChange {
@@ -34,6 +35,7 @@ export class RepoStore {
     private readonly startPath: string,
     private readonly includeNested = false,
     private readonly additionalPaths: () => string[] = () => [],
+    private readonly findGitMarkers?: (folder: string) => Promise<string[]>,
   ) {}
 
   get snapshot(): Repo | null {
@@ -57,9 +59,9 @@ export class RepoStore {
     return () => this.emitter.off("change", listener);
   }
 
-  /** Serialised full refresh. */
-  refresh(): Promise<Repo | null> {
-    const run = this.pending.then(() => this.doRefresh());
+  /** Git metadata events need fresh refs and status, but no workspace-wide search. */
+  refresh(options: { reuseDiscovery?: boolean } = {}): Promise<Repo | null> {
+    const run = this.pending.then(() => this.doRefresh(options.reuseDiscovery && this.repos.length > 0));
     this.pending = run.then(
       () => undefined,
       () => undefined,
@@ -111,19 +113,30 @@ export class RepoStore {
     return this.allWorktrees.find((w) => w.path === p);
   }
 
-  private async doRefresh(): Promise<void> {
-    const paths = new Set([this.startPath, ...this.additionalPaths()]);
+  private async doRefresh(reuseDiscovery = false): Promise<void> {
+    const folders = new Set([this.startPath, ...this.additionalPaths()]);
+    const paths = new Set(reuseDiscovery ? this.repos.map((repo) => repo.root) : folders);
+    const discover = this.includeNested && !reuseDiscovery;
     const repos: Repo[] = [];
     const seen = new Set<string>();
     const knownWorktrees = new Set<string>();
     for (const candidate of paths) {
       if (knownWorktrees.has(candidate)) continue;
       const resolved = await resolveRepo(this.runner, candidate).catch(() => null);
-      if (!resolved || seen.has(resolved.commonDir)) continue;
+      if (!resolved) {
+        // A plain workspace folder has no index to query. Ask the host for
+        // candidates only for explicit folders, never for invalid search hits.
+        if (discover && folders.has(candidate) && this.findGitMarkers) {
+          const markers = await this.findGitMarkers(candidate).catch(() => []);
+          for (const child of workspaceRepoCandidates(candidate, markers)) paths.add(child);
+        }
+        continue;
+      }
+      if (seen.has(resolved.commonDir)) continue;
       seen.add(resolved.commonDir);
       const repo = await this.loadRepo(resolved);
       repos.push(repo);
-      if (this.includeNested) {
+      if (discover) {
         for (const wt of repo.worktrees) {
           if (wt.bare || wt.prunable) continue;
           knownWorktrees.add(wt.path);

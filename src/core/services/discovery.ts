@@ -28,6 +28,23 @@ export interface ResolvedRepo {
   root: string;
 }
 
+/** Translate workspace search hits into candidate paths. Git still verifies each one. */
+export function workspaceRepoCandidates(folder: string, markers: readonly string[]): string[] {
+  const candidates = new Set<string>();
+  for (const marker of markers) {
+    const git = path.basename(marker) === "HEAD" ? path.dirname(marker) : marker;
+    if (path.basename(git) !== ".git") continue;
+    const root = path.dirname(git);
+    const relative = path.relative(folder, root);
+    if (!relative || path.isAbsolute(relative)) continue;
+    // Skip Git's own metadata, dependencies, and hits outside this folder.
+    const parts = relative.split(path.sep);
+    if (parts.some((part) => ["..", ".git", "node_modules", ".venv"].includes(part))) continue;
+    candidates.add(root);
+  }
+  return [...candidates].sort();
+}
+
 /**
  * Resolve any path inside a repo or one of its worktrees (wherever they live,
  * including gitignored `.worktree/` dirs) to the main repository.

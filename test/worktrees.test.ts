@@ -134,6 +134,60 @@ describe("worktree discovery", () => {
     expect(store.allWorktrees).toHaveLength(4);
   });
 
+  it("resolves ordinary clones and linked checkouts in a non-Git workspace", async () => {
+    const folder = track(tmpDir());
+    const first = childRepo(folder, "alpha");
+    const other = childRepo(folder, "projects/team/two words");
+    const outside = track(makeRepo());
+    const linked = path.join(folder, "worktrees", "side");
+    git(outside, "worktree", "add", "-q", "-b", "side", linked);
+    write(linked, "README.md", "modified");
+    write(other, "untracked.md");
+    write(folder, "invalid/.git", "not git metadata");
+    const searches: string[] = [];
+    const store = new RepoStore(new GitRunner(), folder, true, () => [], async (root) => {
+      searches.push(root);
+      return [
+        path.join(linked, ".git"), path.join(folder, "invalid/.git"),
+        path.join(other, ".git/HEAD"), path.join(first, ".git/HEAD"),
+        path.join(first, ".git/HEAD"),
+      ];
+    });
+    expect((await store.refresh())?.root).toBe(first);
+    expect(store.repositories.map((r) => r.root)).toEqual([first, other, outside]);
+    expect(store.repoForWorktree(linked)?.root).toBe(outside);
+    expect(store.findWorktree(linked)?.status?.dirtyCount).toBe(1);
+    expect(store.findWorktree(other)?.status?.dirtyCount).toBe(1);
+    expect(store.watchTargets()).toContain(path.join(other, ".git", "index"));
+    store.selectRepository(other);
+    fs.unlinkSync(path.join(other, "untracked.md"));
+    await store.refresh({ reuseDiscovery: true });
+    expect(store.snapshot?.root).toBe(other);
+    expect(store.findWorktree(other)?.status?.dirtyCount).toBe(0);
+    expect(searches).toEqual([folder]);
+    expect(fs.existsSync(path.join(folder, ".git"))).toBe(false);
+  });
+
+  it("searches only plain workspace folders, deduplicates explicit roots and picks up new clones on refresh", async () => {
+    const first = track(makeRepo());
+    const folder = track(tmpDir());
+    const searches: string[] = [];
+    const markers: string[] = [];
+    const store = new RepoStore(new GitRunner(), first, true, () => [folder, first], async (root) => {
+      searches.push(root);
+      return markers;
+    });
+    await store.refresh();
+    expect(store.repositories.map((r) => r.root)).toEqual([first]);
+    const second = childRepo(folder, "new");
+    const dependency = childRepo(folder, "node_modules/dep");
+    const outside = track(makeRepo());
+    markers.push(...[second, dependency, outside].map((root) => path.join(root, ".git/HEAD")));
+    await store.refresh();
+    expect(store.repositories.map((r) => r.root)).toEqual([first, second]);
+    expect(searches).toEqual([folder, folder]);
+  });
+
   it("returns null outside a repo", async () => {
     const d = track(tmpDir());
     const store = new RepoStore(new GitRunner(), d);
