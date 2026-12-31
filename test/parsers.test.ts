@@ -66,3 +66,15 @@ describe("parseLog / parseCheckIgnore", () => {
     expect(m.get("AGENTS.md")).toBe(".gitignore:3:AGENTS.md");
   });
 });
+
+import { parseNameStatusZ } from "../src/core/git/parsers";
+describe("parseNameStatusZ", () => {
+  it("handles modify, rename and add", () => {
+    const out = "M\0a b.txt\0R100\0old.txt\0new.txt\0A\0c.txt\0";
+    expect(parseNameStatusZ(out)).toEqual([
+      { status: "M", path: "a b.txt" },
+      { status: "R", origPath: "old.txt", path: "new.txt" },
+      { status: "A", path: "c.txt" },
+    ]);
+  });
+});

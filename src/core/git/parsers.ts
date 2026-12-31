@@ -243,3 +243,29 @@ export function parseCheckIgnore(output: string): Map<string, string> {
   }
   return map;
 }
+
+export interface NameStatus {
+  status: string;
+  path: string;
+  origPath?: string;
+}
+
+/** Parse `git show/diff-tree --name-status -z` output (after an empty --format). */
+export function parseNameStatusZ(output: string): NameStatus[] {
+  const t = output.split("\0").filter((s, i, a) => !(s === "" && i === a.length - 1));
+  const out: NameStatus[] = [];
+  for (let i = 0; i < t.length; i += 1) {
+    const status = t[i].replace(/^\n+/, "");
+    if (!status) {
+      continue;
+    }
+    if (status[0] === "R" || status[0] === "C") {
+      out.push({ status: status[0], origPath: t[i + 1], path: t[i + 2] });
+      i += 2;
+    } else {
+      out.push({ status: status[0], path: t[i + 1] });
+      i += 1;
+    }
+  }
+  return out;
+}

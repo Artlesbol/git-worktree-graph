@@ -1,5 +1,13 @@
 import { GitRunner } from "../git/runner";
-import { LOG_FORMAT, parseLog, parseRefs, refsToDecorations, REF_FORMAT } from "../git/parsers";
+import {
+  LOG_FORMAT,
+  NameStatus,
+  parseLog,
+  parseNameStatusZ,
+  parseRefs,
+  refsToDecorations,
+  REF_FORMAT,
+} from "../git/parsers";
 import { Commit, GraphEdge, GraphPage, GraphRow, Worktree } from "../model/types";
 
 const COLORS = 8;
@@ -128,4 +136,21 @@ export async function loadGraph(
   const hasMore = commits.length > limit;
   const page = layoutGraph(commits.slice(0, limit), worktrees);
   return { ...page, hasMore };
+}
+
+export async function loadCommitFiles(
+  runner: GitRunner,
+  cwd: string,
+  hash: string,
+): Promise<NameStatus[]> {
+  const out = await runner.text(cwd, [
+    "show",
+    "--format=",
+    "--name-status",
+    "-z",
+    "-M",
+    "--first-parent",
+    hash,
+  ]);
+  return parseNameStatusZ(out);
 }
