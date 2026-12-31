@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import * as path from "node:path";
-import * as fs from "node:fs/promises";
+import { parseNulList } from "./git/parsers";
 import { GitRunner } from "./git/runner";
 import { Repo, Worktree } from "./model/types";
 import {
@@ -112,18 +112,22 @@ export class RepoStore {
   }
 
   private async doRefresh(): Promise<void> {
-    const paths = [this.startPath, ...this.additionalPaths()];
+    const paths = new Set([this.startPath, ...this.additionalPaths()]);
     const repos: Repo[] = [];
     const seen = new Set<string>();
-    for (let i = 0; i < paths.length; i++) {
-      const resolved = await resolveRepo(this.runner, paths[i]).catch(() => null);
+    const knownWorktrees = new Set<string>();
+    for (const candidate of paths) {
+      if (knownWorktrees.has(candidate)) continue;
+      const resolved = await resolveRepo(this.runner, candidate).catch(() => null);
       if (!resolved || seen.has(resolved.commonDir)) continue;
       seen.add(resolved.commonDir);
       const repo = await this.loadRepo(resolved);
       repos.push(repo);
       if (this.includeNested) {
         for (const wt of repo.worktrees) {
-          if (!wt.bare && !wt.prunable) paths.push(...await this.nestedCandidates(wt.path).catch(() => []));
+          if (wt.bare || wt.prunable) continue;
+          knownWorktrees.add(wt.path);
+          for (const child of await this.nestedCandidates(wt.path).catch(() => [])) paths.add(child);
         }
       }
     }
@@ -136,23 +140,16 @@ export class RepoStore {
   private async nestedCandidates(root: string): Promise<string[]> {
     const [tracked, untracked] = await Promise.all([
       this.runner.text(root, ["ls-files", "--stage", "-z"]),
-      this.runner.text(root, ["ls-files", "--others", "--exclude-standard", "--directory", "-z"]),
+      // Ignore individual files but keep directories traversable, even below an
+      // ignored parent. Without --directory Git collapses only embedded repos.
+      this.runner.text(root, [
+        "ls-files", "--others", "-z", "-x", "*", "-x", "!*/", "-x", "node_modules/", "-x", ".venv/",
+      ]),
     ]);
-    const candidates = [
-      ...tracked.split("\0").filter((entry) => entry.startsWith("160000 ")).map((entry) => entry.slice(entry.indexOf("\t") + 1)),
-      ...untracked.split("\0").filter((entry) => entry.endsWith("/")),
-    ];
-    const results = await Promise.all(candidates.map(async (candidate) => {
-      const full = path.join(root, candidate);
-      try {
-        if (!(await fs.stat(full)).isDirectory()) return null;
-        const result = await this.runner.run(full, ["rev-parse", "--show-toplevel"], { allowFailure: true });
-        if (result.code !== 0) return null;
-        const top = await realpathSafe(result.stdout.toString("utf8").trim());
-        return top === await realpathSafe(full) ? top : null;
-      } catch { return null; }
-    }));
-    return results.filter((p): p is string => p !== null);
+    return [
+      ...parseNulList(tracked).filter((entry) => entry.startsWith("160000 ")).map((entry) => entry.slice(entry.indexOf("\t") + 1)),
+      ...parseNulList(untracked).filter((entry) => entry.endsWith("/")),
+    ].map((candidate) => path.resolve(root, candidate));
   }
 
   private async loadRepo(resolved: { root: string; commonDir: string }): Promise<Repo> {

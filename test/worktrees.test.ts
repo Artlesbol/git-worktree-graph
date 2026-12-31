@@ -13,6 +13,15 @@ const track = (d: string) => (dirs.push(d), d);
 const names = (s: RepoStore) =>
   s.snapshot!.worktrees.map((w) => [path.basename(w.path), w.branch]).sort();
 
+function childRepo(parent: string, relative: string): string {
+  const root = path.join(parent, relative);
+  write(root, "file.txt", "initial");
+  git(root, "init", "-q", "-b", "main");
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "initial");
+  return root;
+}
+
 describe("worktree discovery", () => {
   it("finds worktrees in a gitignored .worktree dir and outside the repo", async () => {
     const root = track(makeRepo());
@@ -87,12 +96,7 @@ describe("worktree discovery", () => {
     git(root, "-c", "protocol.file.allow=always", "submodule", "add", "-q", source, "module");
     git(root, "add", "-A");
     git(root, "commit", "-qm", "add module");
-    const nested = path.join(root, "nested");
-    fs.mkdirSync(nested);
-    git(nested, "init", "-q", "-b", "main");
-    write(nested, "file.txt", "initial");
-    git(nested, "add", ".");
-    git(nested, "commit", "-qm", "initial");
+    const nested = childRepo(root, "nested");
     write(nested, "file.txt", "changed");
     write(path.join(root, "module"), "README.md", "module change");
     const store = new RepoStore(new GitRunner(), root, true);
@@ -109,6 +113,25 @@ describe("worktree discovery", () => {
     expect(store.snapshot?.worktrees[0].status?.dirtyCount).toBe(1);
     await store.refresh();
     expect(store.snapshot?.root).toBe(nested);
+  });
+
+  it("finds independent repositories below ordinary and ignored directories", async () => {
+    const root = track(makeRepo());
+    write(root, ".gitignore", "ignored/\n.worktree/\n");
+    write(root, "projects/team/notes.txt");
+    const nested = childRepo(root, "projects/team/one");
+    const ignored = childRepo(root, "ignored/team/two words");
+    const linked = path.join(root, ".worktree", "side");
+    git(ignored, "worktree", "add", "-q", "-b", "side", linked);
+    write(linked, "file.txt", "modified");
+    write(nested, "new.txt");
+    const store = new RepoStore(new GitRunner(), root, true);
+    await store.refresh();
+    expect(store.repositories.map((r) => r.root).sort()).toEqual([root, nested, ignored].sort());
+    expect(store.repoForWorktree(linked)?.root).toBe(ignored);
+    expect(store.findWorktree(linked)?.status?.changes).toMatchObject([{ path: "file.txt", area: "unstaged" }]);
+    expect(store.findWorktree(nested)?.status?.changes).toMatchObject([{ path: "new.txt", area: "untracked" }]);
+    expect(store.allWorktrees).toHaveLength(4);
   });
 
   it("returns null outside a repo", async () => {
