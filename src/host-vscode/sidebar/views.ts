@@ -154,6 +154,7 @@ export class WorktreesProvider extends BaseProvider<WtNode> {
           : wt.locked
             ? "worktree.locked"
             : "worktree.linked";
+      if (!wt.branch) item.contextValue += ".noBranch";
       if (wt.status?.mergeHead) item.contextValue += ".merging";
       if (dirty === 0) {
         item.collapsibleState = vscode.TreeItemCollapsibleState.None;

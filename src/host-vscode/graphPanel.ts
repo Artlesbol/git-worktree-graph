@@ -248,6 +248,14 @@ export class GraphPanel {
           }
           break;
         }
+        case "copyBranchName": {
+          if (!repo || this.displayed?.repo.root !== repo.root) break;
+          const branch = repo.branches.find((b) => b.kind === msg.kind && b.name === msg.name);
+          if (branch) {
+            await vscode.commands.executeCommand("gitWorktreeGraph.copyBranchName", { kind: "branch", branch });
+          }
+          break;
+        }
         case "copyCommitId":
           if (repo && this.displayed?.repo.root === repo.root && this.displayed.hashes.has(msg.hash)) {
             await vscode.env.clipboard.writeText(msg.hash);

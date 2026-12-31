@@ -192,6 +192,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }),
   );
   reg(
+    "copyBranchName",
+    guarded(async (node?: BranchNode | WorktreeNode) => {
+      const name = node?.kind === "branch" ? node.branch.name : node?.kind === "worktree" ? wtOf(node)?.branch : null;
+      if (!name) return;
+      await vscode.env.clipboard.writeText(name);
+      vscode.window.setStatusBarMessage("Branch name copied", 2000);
+    }),
+  );
+  reg(
     "copyPath",
     guarded(async (arg: Arg) => {
       const wt = wtOf(arg);

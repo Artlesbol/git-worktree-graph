@@ -114,7 +114,7 @@ export type WebviewMessage =
   | { v: number; type: "openCommitFile"; hash: string; file: CommitFile }
   | { v: number; type: "revealWorktree"; path: string }
   | { v: number; type: "focusWorktree"; path: string }
-  | { v: number; type: "focusBranch" | "toggleFollowBranch"; name: string; kind: Branch["kind"] }
+  | { v: number; type: "focusBranch" | "toggleFollowBranch" | "copyBranchName"; name: string; kind: Branch["kind"] }
   | { v: number; type: "setFollowedOnly" | "setShowRemote"; enabled: boolean }
   | { v: number; type: "showAllBranches" }
   | { v: number; type: "mergeBranch" }
@@ -133,6 +133,7 @@ const WEBVIEW_TYPES = new Set([
   "commitFiles",
   "prefetchCommit",
   "copyCommitId",
+  "copyBranchName",
   "fileDiff",
   "openChangedFile",
   "openFileDiff",
@@ -192,7 +193,8 @@ export function parseWebviewMessage(value: unknown): WebviewMessage | null {
     "worktreeChanges", "openWorktreeChange", "mergeIntoWorktree", "finishMerge", "abortMerge"].includes(m.type) && (typeof m.path !== "string" || !m.path)) {
     return null;
   }
-  if (["focusBranch", "toggleFollowBranch", "mergeTo"].includes(m.type) && (typeof m.name !== "string" || !m.name || (m.kind !== "local" && m.kind !== "remote"))) {
+  if (["focusBranch", "toggleFollowBranch", "copyBranchName", "mergeTo"].includes(m.type) &&
+    (typeof m.name !== "string" || !m.name || (m.kind !== "local" && m.kind !== "remote"))) {
     return null;
   }
   if (m.type === "mergeTo" && m.targetPath !== undefined &&

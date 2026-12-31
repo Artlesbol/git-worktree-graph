@@ -249,7 +249,11 @@ function App() {
     event.stopPropagation();
     const targetPath = selectedWorktree?.branch && selectedWorktree.branch !== branch.name
       ? selectedWorktree.path : undefined;
-    const items: BranchMenuItem[] = [];
+    const items: BranchMenuItem[] = [{
+      label: "Copy Branch Name",
+      run: () => send({ type: "copyBranchName", name: branch.name, kind: branch.kind }),
+    }];
+    if (hash) items.push(copyCommitItem(hash));
     if (branch.worktreePath) {
       const worktreePath = branch.worktreePath;
       items.push({
@@ -265,7 +269,6 @@ function App() {
       label: "Merge To Another Worktree…",
       run: () => send({ type: "mergeTo", name: branch.name, kind: branch.kind }),
     });
-    if (hash) items.push(copyCommitItem(hash));
     setMenu({ x: event.clientX, y: event.clientY, items });
   };
 
@@ -402,6 +405,7 @@ function App() {
               <section id="graph-detail" class="detail-card" aria-label={selectedWorktree ? "Worktree details" : "Commit details"}>
                 {selectedWorktree ? (
                   <WorktreeCard worktree={selectedWorktree} details={changes?.path === selectedWorktree.path ? changes : undefined}
+                    onBranchContext={showBranchMenu}
                     onCommit={() => { setFocus(null); setSelection({ hash: selectedRow.commit.hash }); }}
                   />
                 ) : (
@@ -496,10 +500,11 @@ function CommitCard({ row: { commit }, page }: { row: GraphRow; page?: CommitFil
   );
 }
 
-function WorktreeCard({ worktree: wt, details, onCommit }: {
+function WorktreeCard({ worktree: wt, details, onCommit, onBranchContext }: {
   worktree: WorktreeSummary;
   details?: WorktreeChangePage;
   onCommit: () => void;
+  onBranchContext: (event: MouseEvent, branch: GraphBranch, hash: string) => void;
 }) {
   return (
     <>
@@ -530,7 +535,12 @@ function WorktreeCard({ worktree: wt, details, onCommit }: {
           )}
         </div>
         <span class="detail-meta" title={wt.path}>
-          {wt.branch ?? "Detached HEAD"}{wt.ahead ? ` · ↑${wt.ahead}` : ""}{wt.behind ? ` · ↓${wt.behind}` : ""}{wt.locked ? " · Locked" : ""} · {wt.path}
+          {wt.branch ? (
+            <span onContextMenu={(e) => onBranchContext(e, { name: wt.branch!, kind: "local", worktreePath: wt.path }, wt.head)}>
+              {wt.branch}
+            </span>
+          ) : "Detached HEAD"}
+          {wt.ahead ? ` · ↑${wt.ahead}` : ""}{wt.behind ? ` · ↓${wt.behind}` : ""}{wt.locked ? " · Locked" : ""} · {wt.path}
         </span>
       </div>
       {wt.dirty > 0 && (

@@ -2,6 +2,17 @@ import { describe, expect, it } from "vitest";
 import { PROTOCOL_VERSION as v, parseWebviewMessage } from "../src/protocol/messages";
 
 describe("parseWebviewMessage", () => {
+  it("keeps the exact local or remote branch name in a copy request", () => {
+    const message = { v, type: "copyBranchName", kind: "local", name: "feat/嵌套/topic" };
+    expect(parseWebviewMessage(message)).toEqual(message);
+    const remote = { ...message, kind: "remote", name: "origin/feat/嵌套/topic" };
+    expect(parseWebviewMessage(remote)).toEqual(remote);
+    expect(parseWebviewMessage({ ...message, kind: "tag" })).toBeNull();
+    for (const name of ["", null, 123, undefined]) {
+      expect(parseWebviewMessage({ ...message, name })).toBeNull();
+    }
+  });
+
   it("only accepts bounded pixel widths for known fixed columns", () => {
     const message = { v, type: "setColumnWidths", widths: { graph: 150, date: 98 } };
     expect(parseWebviewMessage(message)).toEqual(message);

@@ -110,6 +110,12 @@
         "icon": "$(git-commit)"
       },
       {
+        "command": "gitWorktreeGraph.copyBranchName",
+        "title": "Copy Branch Name",
+        "category": "Worktree Graph",
+        "icon": "$(copy)"
+      },
+      {
         "command": "gitWorktreeGraph.copyPath",
         "title": "Copy Path",
         "category": "Worktree Graph"
@@ -222,6 +228,16 @@
       ],
       "view/item/context": [
         {
+          "command": "gitWorktreeGraph.copyBranchName",
+          "when": "view == gitWorktreeGraph.branches && viewItem =~ /^branch\\./",
+          "group": "navigation@1"
+        },
+        {
+          "command": "gitWorktreeGraph.copyBranchName",
+          "when": "view == gitWorktreeGraph.worktrees && viewItem =~ /^worktree\\.(main|linked|locked|prunable)(\\.merging)?$/",
+          "group": "navigation@4"
+        },
+        {
           "command": "gitWorktreeGraph.openWorktreeWindow",
           "when": "viewItem =~ /^worktree/",
           "group": "inline@1"
@@ -248,17 +264,17 @@
         },
         {
           "command": "gitWorktreeGraph.lockWorktree",
-          "when": "viewItem =~ /^worktree\\.linked$/",
+          "when": "viewItem =~ /^worktree\\.linked(\\.noBranch)?$/",
           "group": "manage@1"
         },
         {
           "command": "gitWorktreeGraph.unlockWorktree",
-          "when": "viewItem == worktree.locked",
+          "when": "viewItem =~ /^worktree\\.locked(\\.noBranch)?$/",
           "group": "manage@1"
         },
         {
           "command": "gitWorktreeGraph.removeWorktree",
-          "when": "viewItem =~ /^worktree\\.(linked|locked|prunable)$/",
+          "when": "viewItem =~ /^worktree\\.(linked|locked|prunable)(\\.noBranch)?$/",
           "group": "manage@2"
         },
         {
@@ -298,7 +314,7 @@
         },
         {
           "command": "gitWorktreeGraph.mergeIntoWorktree",
-          "when": "view == gitWorktreeGraph.worktrees && viewItem =~ /^worktree\\.(main|linked|locked)$/",
+          "when": "view == gitWorktreeGraph.worktrees && viewItem =~ /^worktree\\.(main|linked|locked)(\\.noBranch)?$/",
           "group": "merge@1"
         },
         {
@@ -313,11 +329,15 @@
         },
         {
           "command": "gitWorktreeGraph.mergeWorktreeBranch",
-          "when": "view == gitWorktreeGraph.worktrees && viewItem =~ /^worktree\\.(main|linked|locked)$/",
+          "when": "view == gitWorktreeGraph.worktrees && viewItem =~ /^worktree\\.(main|linked|locked)(\\.noBranch)?$/",
           "group": "merge@2"
         }
       ],
       "commandPalette": [
+        {
+          "command": "gitWorktreeGraph.copyBranchName",
+          "when": "false"
+        },
         {
           "command": "gitWorktreeGraph.stage",
           "when": "false"
