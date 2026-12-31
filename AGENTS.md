@@ -21,3 +21,11 @@ VS Code 插件：在 Git Graph 风格视图里标出每个 branch 是否有 work
 - Git 数据一律通过 `git` CLI 读取，优先 `--porcelain` / `-z` 输出。
 - Worktree 是一等公民：branch 列表、改动查看、Diff 编辑都围绕 worktree 路径展开。
 - Diff 右侧必须指向该 worktree 磁盘上的真实文件，保证可直接编辑保存。
+
+## 架构约定
+
+- `src/core/` 必须保持纯 Node，**禁止 import `vscode`**；所有 git 访问通过 `GitRunner`。
+- 发现策略以 git 命令为准，不用文件系统遍历（`.gitignore` 下的 worktree / AGENTS.md 也要能识别）。
+- Host 与 Webview 通过 `src/protocol/messages.ts` 通信，Webview 消息必须经 `parseWebviewMessage` 校验。
+- 新增解析器/服务须配套 `test/` 下的 vitest（集成测试使用真实临时仓库）。
+- 提交前运行 `npm run check && npm test`。

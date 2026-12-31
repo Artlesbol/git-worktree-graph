@@ -1,28 +1,49 @@
 # Git Worktree Graph
 
-VS Code extension that shows a Git Graph-style view, marks which branches have a worktree, and lets you inspect and edit the uncommitted changes in those worktrees.
+A Git Graph–style VS Code extension where **worktrees** and **AGENTS.md** are first-class citizens.
 
-## Features (current skeleton)
+- **Discovery is pure git.** Worktrees are found via `git worktree list --porcelain -z` from the main repository's metadata, so worktrees under a gitignored `.worktree/`, outside the repo, or behind symlinks are all found. Opening any worktree resolves to the same repository.
+- **Sidebar** (Activity Bar → *Worktree Graph*)
+  - **Worktrees**: branch, dirty count, ahead/behind, locked/stale state; expandable Staged / Changes / Untracked / Conflicts. Click a change to open a diff whose right side is the **real file on disk** (editable). Stage / unstage / discard / commit, open in a new window, lock/unlock, remove, prune.
+  - **Branches**: local & remote, with a marker for branches that already have a worktree; create a worktree from any branch.
+  - **AGENTS.md**: per worktree, classified `tracked` / `untracked` / `ignored` (local only, with the ignoring rule), plus comparison with the main worktree's copy.
+- **Graph** (`Worktree Graph: Open Graph`): lane-based commit graph (virtualised), branch/tag badges, worktree HEAD markers, worktrees with a checked-out branch highlighted, commit file list with diffs.
+- **`gwg` CLI** reuses the same core: `gwg worktrees|branches|agents [path]` prints JSON — handy for scripts and agents.
 
-- Open a dedicated panel from the command palette: **Git Worktree Graph: Open Git Worktree Graph**
-- List local branches and mark whether each branch has a worktree
-- Show dirty state and changed-file counts for each worktree
-- Open a worktree's staged / unstaged / untracked files
-- Open a diff whose right-hand side is the real file on disk, so it can be edited and saved
-- Open the worktree folder in a new window
+## Architecture
 
-Graph layout, commit details, and in-panel stage/commit actions are planned next.
+```
+src/core/          pure Node, no vscode: GitRunner, parsers, RepoStore, services, GitOps
+src/protocol/      typed + validated Host <-> Webview messages
+src/host-vscode/   TreeViews, diff provider, graph panel, metadata watcher, commands
+src/webview/       Preact + Vite graph UI
+src/cli.ts         gwg
+test/              vitest; integration tests run against real temporary git repos
+```
+
+Refresh does not rely on VS Code file watchers (which skip ignored dirs). The host watches git metadata
+(`<common-dir>/worktrees`, `HEAD`, `refs`, `index`, per-worktree `HEAD`/`index`), and also refreshes on file save, window focus and manually.
+
+## Settings
+
+| Setting | Default | |
+|---|---|---|
+| `gitWorktreeGraph.worktreeDir` | `.worktree` | Where new worktrees are created (relative to the main root). A worktree created inside the repo is added to `.git/info/exclude`. |
+| `gitWorktreeGraph.showIgnoredAgents` | `true` | Show ignored (local-only) AGENTS.md files. |
+| `gitWorktreeGraph.graphPageSize` | `1000` | Commits per graph page. |
 
 ## Develop
 
 ```bash
 npm install
-npm run compile
+npm run check     # typecheck host + webview
+npm test          # vitest
+npm run compile   # esbuild (host, cli) + vite (webview)
+npm run package   # .vsix
 ```
 
-Then open this folder in VS Code / Cursor and press `F5` to launch an Extension Development Host.
+Press F5 in VS Code to launch the Extension Development Host.
 
-## Requirements
+## License
 
-- VS Code `^1.85.0`
-- `git` available on `PATH`
+MIT
