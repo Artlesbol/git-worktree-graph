@@ -1,4 +1,4 @@
-import type { Branch, ChangeArea, DiffPreview, FileChange, GraphRow } from "../core/model/types";
+import type { Branch, ChangeArea, DiffPreview, FileChange, FileLineStats, GraphRow } from "../core/model/types";
 
 export const PROTOCOL_VERSION = 1;
 export const COMMIT_FILE_PAGE_SIZE = 60;
@@ -43,6 +43,7 @@ export interface CommitFile {
   status: string;
   path: string;
   origPath?: string;
+  stats?: FileLineStats;
 }
 
 export interface WorktreeChangePage {

@@ -235,6 +235,20 @@ button:disabled:hover { text-decoration: none; }
 .file:hover { background: var(--vscode-list-hoverBackground); }
 .file-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-area { margin-inline-start: auto; color: var(--vscode-descriptionForeground); white-space: nowrap; }
+.file-counts, .file-binary {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+.file-counts {
+  display: inline-grid;
+  gap: 6px;
+  text-align: end;
+  direction: ltr;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-variant-numeric: tabular-nums;
+}
 .text-action { background: transparent; color: var(--vscode-textLink-foreground); font: inherit; }
 .text-action:hover { background: transparent; text-decoration: underline; }
 .st { flex: 0 0 14px; font-weight: 700; }

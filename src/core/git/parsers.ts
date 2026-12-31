@@ -1,4 +1,4 @@
-import { Branch, Commit, CommitRef, FileChange } from "../model/types";
+import { Branch, Commit, CommitRef, FileChange, FileLineStats } from "../model/types";
 
 export interface RawWorktree {
   path: string;
@@ -248,24 +248,35 @@ export interface NameStatus {
   status: string;
   path: string;
   origPath?: string;
+  stats?: FileLineStats;
 }
 
-/** Parse `git show/diff-tree --name-status -z` output (after an empty --format). */
+/** Parse --name-status or the raw records followed by --numstat from one Git invocation. */
 export function parseNameStatusZ(output: string): NameStatus[] {
-  const t = output.split("\0").filter((s, i, a) => !(s === "" && i === a.length - 1));
+  const t = output.split("\0");
   const out: NameStatus[] = [];
+  const byPath = new Map<string, NameStatus>();
   for (let i = 0; i < t.length; i += 1) {
-    const status = t[i].replace(/^\n+/, "");
-    if (!status) {
+    const field = t[i].replace(/^\n+/, "");
+    if (!field) continue;
+    // -z preserves tabs and newlines in names. For renames/copies Git emits
+    // an empty name followed by two separate NUL-delimited paths.
+    const counts = /^(\d+|-)\t(\d+|-)\t([\s\S]*)$/.exec(field);
+    if (counts) {
+      const [, added, removed, name] = counts;
+      const file = byPath.get(name || t[i + 2]);
+      if (!name) i += 2;
+      if (file) file.stats = added === "-" || removed === "-"
+        ? "binary" : { added: Number(added), removed: Number(removed) };
       continue;
     }
-    if (status[0] === "R" || status[0] === "C") {
-      out.push({ status: status[0], origPath: t[i + 1], path: t[i + 2] });
-      i += 2;
-    } else {
-      out.push({ status: status[0], path: t[i + 1] });
-      i += 1;
-    }
+    const status = field.startsWith(":") ? field[field.lastIndexOf(" ") + 1] : field[0];
+    const origPath = status === "R" || status === "C" ? t[++i] : undefined;
+    const path = t[++i];
+    if (!path) break;
+    const file = origPath ? { status, path, origPath } : { status, path };
+    out.push(file);
+    byPath.set(path, file);
   }
   return out;
 }

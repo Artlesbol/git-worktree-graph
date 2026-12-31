@@ -158,11 +158,16 @@ export async function loadCommitDetails(runner: GitRunner, cwd: string, hash: st
   const out = await runner.text(cwd, [
     "show",
     "--format=format:%B%x00",
-    "--name-status",
+    "--raw",
+    "--numstat",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-color",
     "-z",
     "-M",
     "--first-parent",
     hash,
+    "--",
   ]);
   const delimiter = out.indexOf("\0");
   if (delimiter < 0) return { message: out.trimEnd(), files: [] };

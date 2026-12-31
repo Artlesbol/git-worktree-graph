@@ -441,7 +441,7 @@ function CommitCard({ row: { commit }, page }: { row: GraphRow; page?: CommitFil
       <div class="detail-files">
         {page && <FilePreviews key={`${commit.hash}:${page.offset}`}
           files={page.files.map((file) => ({
-            key: file.path, status: file.status,
+            key: file.path, status: file.status, stats: file.stats,
             label: file.origPath ? `${file.origPath} → ${file.path}` : file.path,
             target: { kind: "commit", hash: commit.hash, path: file.path },
           }))}

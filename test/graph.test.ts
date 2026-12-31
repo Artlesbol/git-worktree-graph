@@ -112,8 +112,36 @@ describe("commit details", () => {
       const hash = git(root, "rev-parse", "HEAD").trim();
       expect(await loadCommitDetails(new GitRunner(), root, hash)).toEqual({
         message: "Subject line\n\nFirst body line\nSecond body line.\n\nAnother paragraph.",
-        files: [{ status: "A", path: "file name.txt" }],
+        files: [{ status: "A", path: "file name.txt", stats: { added: 1, removed: 0 } }],
       });
+    } finally {
+      cleanup(root);
+    }
+  });
+
+  it("returns full counts for large files, binaries, deletions and renames in one show", async () => {
+    const root = makeRepo();
+    try {
+      const runner = new GitRunner();
+      expect((await loadCommitDetails(runner, root, "HEAD")).files[0].stats).toEqual({ added: 1, removed: 0 });
+      write(root, "old.txt", "one\ntwo\nthree\nfour\n");
+      write(root, "deleted.txt", "a\nb");
+      git(root, "add", ".");
+      git(root, "commit", "-qm", "before");
+      const renamed = "new\tname\nwith spaces.txt";
+      git(root, "mv", "old.txt", renamed);
+      write(root, renamed, "one\ntwo\nthree\nfive\n");
+      git(root, "rm", "-q", "deleted.txt");
+      write(root, "README.md", "line\n".repeat(350));
+      write(root, "blob.bin", "x\0y");
+      git(root, "add", ".");
+      git(root, "commit", "-qm", "after");
+      expect((await loadCommitDetails(runner, root, "HEAD")).files).toEqual([
+        { status: "M", path: "README.md", stats: { added: 350, removed: 1 } },
+        { status: "A", path: "blob.bin", stats: "binary" },
+        { status: "D", path: "deleted.txt", stats: { added: 0, removed: 2 } },
+        { status: "R", path: renamed, origPath: "old.txt", stats: { added: 1, removed: 1 } },
+      ]);
     } finally {
       cleanup(root);
     }

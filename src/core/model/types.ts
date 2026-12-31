@@ -14,6 +14,8 @@ export interface DiffPreview {
   binary: boolean;
 }
 
+export type FileLineStats = { added: number; removed: number } | "binary";
+
 export interface WorktreeStatus {
   changes: FileChange[];
   /** Number of distinct dirty paths. */

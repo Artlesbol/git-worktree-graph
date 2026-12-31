@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { FileLineStats } from "../core/model/types";
 import { ChangeTarget, HostMessage, PROTOCOL_VERSION } from "../protocol/messages";
 import { changedPatchLines, splitPatch } from "./splitPatch";
 
@@ -7,6 +8,7 @@ export interface ChangedFileRow {
   status: string;
   label: string;
   area?: string;
+  stats?: FileLineStats;
   target: ChangeTarget;
 }
 
@@ -22,6 +24,8 @@ export function FilePreviews({ files, revision, onPreview, onOpen }: {
   onOpen: (target: ChangeTarget, diff: boolean) => void;
 }) {
   const [active, setActive] = useState<{ key: string; request: number; result?: DiffMessage } | null>(null);
+  const removedWidth = Math.max(2, ...files.map(({ stats }) =>
+    stats && stats !== "binary" ? String(stats.removed).length : 0)) + 1;
 
   useEffect(() => {
     const receive = (event: MessageEvent<HostMessage>) => {
@@ -66,6 +70,15 @@ export function FilePreviews({ files, revision, onPreview, onOpen }: {
               <span class={`st st-${file.status}`}>{file.status}</span>
               <span class="file-path">{file.label}</span>
               {file.area && <span class="file-area">{file.area}</span>}
+              {file.stats === "binary" ? (
+                <span class="file-binary">Binary</span>
+              ) : file.stats && (
+                <span class="file-counts" style={{ gridTemplateColumns: `auto ${removedWidth}ch` }}
+                  title={`${file.stats.added} additions, ${file.stats.removed} deletions`}>
+                  <span class="patch-additions">+{file.stats.added}</span>
+                  <span class="patch-deletions">−{file.stats.removed}</span>
+                </span>
+              )}
             </button>
             {expanded && (
               <ResizablePreview file={file} result={active?.result} onOpen={onOpen} />
@@ -88,6 +101,8 @@ function ResizablePreview({ file, result, onOpen }: {
   const [wide, setWide] = useState(false);
   const lines = result?.preview?.lines;
   const patch = useMemo(() => changedPatchLines(lines ?? []), [lines]);
+  const totals = file.stats && file.stats !== "binary" ? file.stats : patch;
+  const partial = result?.preview?.truncated && !file.stats;
   useLayoutEffect(() => {
     const element = panel.current;
     if (!element) return;
@@ -117,11 +132,11 @@ function ResizablePreview({ file, result, onOpen }: {
       <div class="file-preview-actions">
         {result?.preview && !result.preview.binary && (
           <span class="patch-counts" role="status"
-            aria-label={`${patch.added} additions, ${patch.removed} deletions${result.preview.truncated ? " in preview" : ""}`}
-            title={result.preview.truncated ? "Counts for the visible preview" : "Lines changed"}
+            aria-label={`${totals.added} additions, ${totals.removed} deletions${partial ? " in preview" : ""}`}
+            title={partial ? "Counts for the visible preview" : "Lines changed"}
           >
-            <span class="patch-additions">+{patch.added}</span>
-            <span class="patch-deletions">−{patch.removed}</span>
+            <span class="patch-additions">+{totals.added}</span>
+            <span class="patch-deletions">−{totals.removed}</span>
           </span>
         )}
         <button type="button" class="text-action file-preview-action" onClick={() => onOpen(file.target, false)}>
