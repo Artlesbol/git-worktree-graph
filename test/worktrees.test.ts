@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { GitRunner, RepoStore } from "../src/core";
-import { nestedRepoCandidates } from "../src/core/services/discovery";
+import { nestedRepoCandidates, workspaceGitMarkers } from "../src/core/services/discovery";
 import { cleanup, git, makeRepo, tmpDir, write } from "./helpers";
 
 const dirs: string[] = [];
@@ -158,14 +158,13 @@ describe("worktree discovery", () => {
     write(other, "untracked.md");
     write(folder, "invalid/.git", "not git metadata");
     const searches: string[] = [];
-    const store = new RepoStore(new GitRunner(), folder, true, () => [], async (root) => {
-      searches.push(root);
-      return [
-        path.join(linked, ".git"), path.join(folder, "invalid/.git"),
-        path.join(other, ".git/HEAD"), path.join(first, ".git/HEAD"),
-        path.join(first, ".git/HEAD"),
-      ];
-    });
+    const store = new RepoStore(new GitRunner(), folder, true, () => [], (root) =>
+      workspaceGitMarkers(root, ["alpha", "invalid", "projects", "node_modules", "worktrees"], async (name) => {
+        searches.push(name);
+        if (name === "projects") return [path.join(other, ".git/HEAD")];
+        if (name === "worktrees") return [path.join(linked, ".git")];
+        return [];
+      }));
     expect((await store.refresh())?.root).toBe(first);
     expect(store.repositories.map((r) => r.root)).toEqual([first, other, outside]);
     expect(store.repoForWorktree(linked)?.root).toBe(outside);
@@ -177,7 +176,7 @@ describe("worktree discovery", () => {
     await store.refresh({ reuseDiscovery: true });
     expect(store.snapshot?.root).toBe(other);
     expect(store.findWorktree(other)?.status?.dirtyCount).toBe(0);
-    expect(searches).toEqual([folder]);
+    expect(searches.sort()).toEqual(["projects", "worktrees"]);
     expect(fs.existsSync(path.join(folder, ".git"))).toBe(false);
   });
 

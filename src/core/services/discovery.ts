@@ -100,6 +100,28 @@ export async function nestedRepoCandidates(runner: GitRunner, root: string): Pro
   return [...found].sort();
 }
 
+/** Only ask the editor to search inside plain groups, never inside known clones. */
+export async function workspaceGitMarkers(
+  folder: string,
+  childNames: string[],
+  searchGroup: (name: string) => Promise<string[]>,
+): Promise<string[]> {
+  const markers: string[] = [];
+  const children = childNames.filter((name) => name !== ".git" && !dependencyDirs.includes(name));
+  for (let i = 0; i < children.length; i += 4) {
+    await Promise.all(children.slice(i, i + 4).map(async (name) => {
+      const marker = path.join(folder, name, ".git");
+      try {
+        await fs.access(marker);
+        markers.push(marker);
+      } catch {
+        markers.push(...await searchGroup(name).catch(() => []));
+      }
+    }));
+  }
+  return markers;
+}
+
 /** Translate workspace search hits into candidate paths. Git still verifies each one. */
 export function workspaceRepoCandidates(folder: string, markers: readonly string[]): string[] {
   const candidates = new Set<string>();

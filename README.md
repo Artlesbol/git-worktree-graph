@@ -25,7 +25,11 @@ test/              vitest; integration tests run against real temporary git repo
 Refresh does not rely on VS Code file watchers (which skip ignored dirs). The host watches git metadata
 (`<common-dir>/worktrees`, `HEAD`, `refs`, `index`, per-worktree `HEAD`/`index`), and also refreshes on file save, window focus and manually.
 
-Opening a workspace, changing workspace folders, returning to the window or choosing **Refresh** discovers new repositories. Metadata changes reuse the current repository list. Inside a Git worktree, the extension checks the untracked directories Git reports and up to two further directory levels. It skips automatic expansion of groups with more than 256 children, `node_modules` and `.venv`. Add a skipped repository as a workspace folder to include it explicitly. Git's registered worktrees and initialized submodules are independent of these limits.
+Opening a workspace, changing workspace folders, returning to the window or choosing **Refresh** discovers new repositories. Metadata changes reuse the current repository list.
+
+- In a plain workspace folder, direct child repositories are checked independently. Editor searches inside the remaining folders share a three-second time budget, with up to 256 hits per group.
+- Inside a Git worktree, the extension checks the untracked directories Git reports and up to two further directory levels. It skips automatic expansion of groups with more than 256 children, `node_modules` and `.venv`.
+- Add a skipped repository as a workspace folder to include it explicitly. Git's registered worktrees and initialized submodules are independent of these limits.
 
 ## Settings
 

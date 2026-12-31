@@ -6,6 +6,6 @@ export { GitOps } from "./services/ops";
 export type { MergeMode, MergeResult } from "./services/ops";
 export { layoutGraph, loadGraph, loadCommitDetails, loadCommitFiles } from "./services/graph";
 export type { CommitDetails } from "./services/graph";
-export { resolveRepo, AGENTS_FILE } from "./services/discovery";
+export { resolveRepo, workspaceGitMarkers, AGENTS_FILE } from "./services/discovery";
 export type { NameStatus } from "./git/parsers";
 export { readDiffPreview } from "./services/preview";

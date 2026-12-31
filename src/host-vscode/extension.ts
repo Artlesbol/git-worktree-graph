@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { GitOps, GitRunner, RepoStore, Worktree } from "../core";
+import { GitOps, GitRunner, RepoStore, Worktree, workspaceGitMarkers } from "../core";
 import { BASELINE_SCHEME, BaselineContentProvider, openChange } from "./diff";
 import { GraphPanel } from "./graphPanel";
 import { registerMergeCommands } from "./mergeCommands";
@@ -34,10 +34,25 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     async (root) => {
       const workspace = vscode.workspace.workspaceFolders?.find((f) => f.uri.fsPath === root);
       if (!workspace) return [];
-      // null disables files.exclude, which normally hides .git. A linked
-      // worktree has a .git file, whereas a regular clone has .git/HEAD.
-      const pattern = new vscode.RelativePattern(workspace, "{**/.git/HEAD,**/.git}");
-      return (await vscode.workspace.findFiles(pattern, null)).map((uri) => uri.fsPath);
+      // One list of the workspace root. Git handles every child that already
+      // has a .git file or directory, including its ignored worktrees.
+      const entries = await vscode.workspace.fs.readDirectory(workspace.uri);
+      const dirs = entries.filter(([, type]) => type === vscode.FileType.Directory).map(([name]) => name);
+      const token = new vscode.CancellationTokenSource();
+      const timeout = setTimeout(() => token.cancel(), 3000);
+      try {
+        return await workspaceGitMarkers(root, dirs, async (name) => {
+          if (token.token.isCancellationRequested) return [];
+          const base = vscode.Uri.joinPath(workspace.uri, name);
+          const pattern = new vscode.RelativePattern(base, "{**/.git/HEAD,**/.git}");
+          // null disables files.exclude, which normally hides .git.
+          const hits = await vscode.workspace.findFiles(pattern, null, 256, token.token);
+          return hits.map((uri) => uri.fsPath);
+        });
+      } finally {
+        clearTimeout(timeout);
+        token.dispose();
+      }
     },
   );
 
