@@ -6,16 +6,120 @@ body {
   background: var(--vscode-editor-background);
 }
 .app { display: flex; flex-direction: column; height: 100%; }
-header { display: flex; align-items: center; gap: 12px; padding: 6px 10px; border-bottom: 1px solid var(--vscode-panel-border); }
-.wts { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; }
 button {
   background: var(--vscode-button-secondaryBackground);
   color: var(--vscode-button-secondaryForeground);
   border: none; border-radius: 3px; padding: 2px 8px; cursor: pointer;
 }
 button:hover { background: var(--vscode-button-secondaryHoverBackground); }
-button.wt.dirty { outline: 1px solid var(--vscode-editorWarning-foreground); }
-button.wt.stale { opacity: 0.6; text-decoration: line-through; }
+body.vscode-dark, body.vscode-high-contrast { color-scheme: dark; }
+body.vscode-light, body.vscode-high-contrast-light { color-scheme: light; }
+
+.graph-toolbar {
+  --toolbar-border: var(--vscode-contrastBorder, var(--vscode-panel-border));
+  --toolbar-control-bg: var(--vscode-button-secondaryBackground);
+  --toolbar-control-fg: var(--vscode-button-secondaryForeground);
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  border-bottom: 1px solid var(--toolbar-border);
+}
+.toolbar-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-inline-size: 0;
+}
+.toolbar-heading strong { font-weight: 600; }
+.toolbar-control {
+  box-sizing: border-box;
+  min-block-size: 30px;
+  border: 1px solid var(--toolbar-border);
+  border-radius: 8px;
+  padding: 4px 10px;
+  background: var(--toolbar-control-bg);
+  color: var(--toolbar-control-fg);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.toolbar-control:hover { background: var(--vscode-button-secondaryHoverBackground, var(--toolbar-control-bg)); }
+.toolbar-control:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+.repository-picker {
+  position: relative;
+  flex: 0 1 clamp(9rem, 20vw, 14rem);
+  min-inline-size: 0;
+}
+.repository-picker select {
+  appearance: none;
+  inline-size: 100%;
+  padding-inline-end: 26px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.repository-picker::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 12px;
+  inset-block-start: calc(50% - 4px);
+  inline-size: 6px;
+  block-size: 6px;
+  border: solid var(--toolbar-control-fg);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+.repository-picker option {
+  background: var(--vscode-dropdown-background, var(--toolbar-control-bg));
+  color: var(--vscode-dropdown-foreground, var(--toolbar-control-fg));
+}
+.toolbar-worktrees {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  padding: 3px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.wt {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  max-inline-size: min(100%, 25rem);
+  border-radius: 999px;
+  background: var(--vscode-editor-background);
+  color: var(--vscode-foreground);
+}
+.wt-label {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wt-icon, .wt-branch { color: var(--vscode-descriptionForeground, var(--vscode-foreground)); }
+.wt.dirty { border-color: var(--vscode-editorWarning-foreground); }
+.wt.stale .wt-label { text-decoration: line-through; }
+.wt-count {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--vscode-badge-background);
+  color: var(--vscode-badge-foreground);
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+}
+.toolbar-refresh { font-weight: 600; }
+@media (max-width: 620px) {
+  .graph-toolbar { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
+  .toolbar-worktrees { grid-column: 1 / -1; grid-row: 2; }
+}
 .error { color: var(--vscode-errorForeground); padding: 6px 10px; }
 .list { flex: 1; overflow: auto; position: relative; }
 .row { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap; }

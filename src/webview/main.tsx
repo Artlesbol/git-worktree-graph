@@ -83,6 +83,7 @@ function App() {
   };
 
   const repositories = state?.repositories ?? [];
+  const repositoryRoot = state?.repositoryRoot;
   const rows = state?.rows ?? [];
   const first = Math.max(0, Math.floor(scrollTop / ROW_H) - 10);
   const last = Math.min(rows.length, Math.ceil((scrollTop + height) / ROW_H) + 10);
@@ -91,38 +92,57 @@ function App() {
 
   return (
     <div class="app">
-      <header>
-        <strong>Worktree Graph</strong>
-        {repositories.length > 1 && (
-          <select aria-label="Repository" value={state?.repositoryRoot} onChange={(e) => {
-            setSelected(null);
-            setFiles({});
-            send({ type: "selectRepository", path: e.currentTarget.value });
-          }}>
-            {repositories.map((r) => <option key={r.root} value={r.root} title={r.root}>{r.name} — {r.root}</option>)}
-          </select>
-        )}
-        <div class="wts">
+      <header class="graph-toolbar">
+        <div class="toolbar-heading">
+          <strong>Worktree Graph</strong>
+          {repositories.length > 1 && (
+            <div class="repository-picker" title={repositoryRoot}>
+              <select
+                class="toolbar-control"
+                aria-label="Repository"
+                value={repositoryRoot}
+                onChange={(e) => {
+                  setSelected(null);
+                  setFiles({});
+                  send({ type: "selectRepository", path: e.currentTarget.value });
+                }}
+              >
+                {repositories.map((repo) => (
+                  <option key={repo.root} value={repo.root} title={repo.root}>
+                    {repositories.some((other) => other !== repo && other.name === repo.name)
+                      ? `${repo.name} — ${repo.root}`
+                      : repo.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+        <div class="toolbar-worktrees" role="group" aria-label="Worktrees">
           {(state?.worktrees ?? []).map((w) => (
             <button
               key={w.path}
-              class={`wt ${w.dirty ? "dirty" : ""} ${w.prunable ? "stale" : ""}`}
-              title={`${w.path}\nclick: reveal · ctrl/cmd+click: open window`}
+              class={`toolbar-control wt ${w.dirty ? "dirty" : ""} ${w.prunable ? "stale" : ""}`}
+              title={`${w.path}${w.branch ? `\n${w.branch}` : ""}\nClick to reveal · Ctrl/Cmd+click to open in a new window`}
               onClick={(e) =>
                 e.ctrlKey || e.metaKey
                   ? send({ type: "openWorktreeWindow", path: w.path })
                   : send({ type: "revealWorktree", path: w.path })
               }
             >
-              ⎇ {w.name}
-              {w.branch ? ` (${w.branch})` : ""}
-              {w.dirty ? ` ·${w.dirty}` : ""}
-              {w.hasAgents ? " 📘" : ""}
-              {w.locked ? " 🔒" : ""}
+              <span class="wt-icon" aria-hidden="true">⎇</span>
+              <span class="wt-label">
+                {w.name}{w.branch && <span class="wt-branch"> · {w.branch}</span>}
+              </span>
+              {w.dirty > 0 && <span class="wt-count" aria-label={`${w.dirty} changed files`}>{w.dirty}</span>}
+              {w.hasAgents && <span title="Has AGENTS.md">📘</span>}
+              {w.locked && <span title="Locked worktree">🔒</span>}
             </button>
           ))}
         </div>
-        <button onClick={() => send({ type: "refresh" })}>Refresh</button>
+        <button class="toolbar-control toolbar-refresh" onClick={() => send({ type: "refresh" })}>
+          Refresh
+        </button>
       </header>
       {error && <div class="error">{error}</div>}
       <div
