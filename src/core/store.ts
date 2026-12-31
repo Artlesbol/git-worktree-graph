@@ -1,16 +1,16 @@
 import { EventEmitter } from "node:events";
 import * as path from "node:path";
-import { parseNulList } from "./git/parsers";
 import { GitRunner } from "./git/runner";
 import { Repo, Worktree } from "./model/types";
 import {
   buildWorktree,
-  listWorktrees,
+  ResolvedRepo,
   readBranches,
   readStatus,
   realpathSafe,
   resolveRepo,
   discoverAgents,
+  nestedRepoCandidates,
   workspaceRepoCandidates,
 } from "./services/discovery";
 
@@ -140,7 +140,7 @@ export class RepoStore {
         for (const wt of repo.worktrees) {
           if (wt.bare || wt.prunable) continue;
           knownWorktrees.add(wt.path);
-          for (const child of await this.nestedCandidates(wt.path).catch(() => [])) paths.add(child);
+          for (const child of await nestedRepoCandidates(this.runner, wt.path).catch(() => [])) paths.add(child);
         }
       }
     }
@@ -150,23 +150,8 @@ export class RepoStore {
     this.emitter.emit("change", { scope: "all" } satisfies StoreChange);
   }
 
-  private async nestedCandidates(root: string): Promise<string[]> {
-    const [tracked, untracked] = await Promise.all([
-      this.runner.text(root, ["ls-files", "--stage", "-z"]),
-      // Ignore individual files but keep directories traversable, even below an
-      // ignored parent. Without --directory Git collapses only embedded repos.
-      this.runner.text(root, [
-        "ls-files", "--others", "-z", "-x", "*", "-x", "!*/", "-x", "node_modules/", "-x", ".venv/",
-      ]),
-    ]);
-    return [
-      ...parseNulList(tracked).filter((entry) => entry.startsWith("160000 ")).map((entry) => entry.slice(entry.indexOf("\t") + 1)),
-      ...parseNulList(untracked).filter((entry) => entry.endsWith("/")),
-    ].map((candidate) => path.resolve(root, candidate));
-  }
-
-  private async loadRepo(resolved: { root: string; commonDir: string }): Promise<Repo> {
-    const raw = await listWorktrees(this.runner, resolved.root);
+  private async loadRepo(resolved: ResolvedRepo): Promise<Repo> {
+    const raw = resolved.worktrees;
     const mainPath = raw[0] ? await realpathSafe(raw[0].path) : null;
     const [worktrees, branches] = await Promise.all([
       Promise.all(raw.map((r, i) => buildWorktree(this.runner, r, i, mainPath))),

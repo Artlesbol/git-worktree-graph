@@ -26,6 +26,78 @@ export async function realpathSafe(p: string): Promise<string> {
 export interface ResolvedRepo {
   commonDir: string;
   root: string;
+  worktrees: RawWorktree[];
+}
+
+const dependencyDirs = ["node_modules", ".venv"];
+const maxGroupSize = 256;
+const groupDepth = 3;
+
+/** Only probe .git at paths reported by Git. Never recursively list a worktree. */
+export async function nestedRepoCandidates(runner: GitRunner, root: string): Promise<string[]> {
+  const args = [
+    "ls-files", "-z", "--others", "--directory", "-x", "*", "-x", "!*/",
+    ...dependencyDirs.flatMap((name) => ["-x", name + "/"]),
+  ];
+  const entries = parseNulList(await runner.text(root, [...args, "--stage"]));
+  const found = new Set<string>();
+  const tracked = new Set<string>();
+  let groups: string[] = [];
+  for (const entry of entries) {
+    if (entry.endsWith("/")) {
+      groups.push(entry.slice(0, -1));
+      continue;
+    }
+    const file = entry.slice(entry.indexOf("\t") + 1);
+    if (entry.startsWith("160000 ")) {
+      found.add(path.resolve(root, file));
+      continue;
+    }
+    // A folder that acquired its own Git history can still have files in
+    // the parent index. Git won't list that folder among untracked entries.
+    const parts = file.split("/");
+    for (let i = 1; i < parts.length && i <= groupDepth; i++) {
+      if (dependencyDirs.includes(parts[i - 1])) break;
+      tracked.add(parts.slice(0, i).join("/"));
+    }
+  }
+
+  const hasMarker = async (dir: string) => {
+    const full = path.resolve(root, dir);
+    try {
+      await fs.access(path.join(full, ".git"));
+      found.add(full);
+      return true;
+    } catch { return false; }
+  };
+  await Promise.all([...tracked].map(hasMarker));
+
+  // Ask Git for one more level at a time. Stop at repository boundaries
+  // and don't descend into large collections of generated output.
+  for (let level = 1; groups.length && level <= groupDepth; level++) {
+    const markers = await Promise.all(groups.map(hasMarker));
+    if (level === groupDepth) break;
+    const parents = groups.filter((_, i) => !markers[i]);
+    groups = [];
+    for (let i = 0; i < parents.length; i += 64) {
+      const batch = parents.slice(i, i + 64);
+      const patterns = batch.map((dir) => ":(glob)" + dir.replace(/[\\*?\[]/g, "\\$&") + "/*/");
+      const output = await runner.text(root, [...args, "--", ...patterns]).catch(() => "");
+      const children = new Map<string, string[]>();
+      for (const entry of parseNulList(output)) {
+        if (!entry.endsWith("/")) continue;
+        const dir = entry.slice(0, -1);
+        const parent = path.posix.dirname(dir);
+        const siblings = children.get(parent) ?? [];
+        siblings.push(dir);
+        children.set(parent, siblings);
+      }
+      for (const dirs of children.values()) {
+        if (dirs.length <= maxGroupSize) groups.push(...dirs);
+      }
+    }
+  }
+  return [...found].sort();
 }
 
 /** Translate workspace search hits into candidate paths. Git still verifies each one. */
@@ -39,7 +111,7 @@ export function workspaceRepoCandidates(folder: string, markers: readonly string
     if (!relative || path.isAbsolute(relative)) continue;
     // Skip Git's own metadata, dependencies, and hits outside this folder.
     const parts = relative.split(path.sep);
-    if (parts.some((part) => ["..", ".git", "node_modules", ".venv"].includes(part))) continue;
+    if (parts.some((part) => part === ".." || part === ".git" || dependencyDirs.includes(part))) continue;
     candidates.add(root);
   }
   return [...candidates].sort();
@@ -59,20 +131,19 @@ export async function resolveRepo(runner: GitRunner, anyPath: string): Promise<R
     return null;
   }
   const commonDir = await realpathSafe(res.stdout.toString("utf8").trim());
-  const list = await listWorktrees(runner, anyPath);
+  const list = await listWorktrees(runner, anyPath, commonDir);
   const root = list[0] ? await realpathSafe(list[0].path) : path.dirname(commonDir);
-  return { commonDir, root };
+  return { commonDir, root, worktrees: list };
 }
 
-export async function listWorktrees(runner: GitRunner, cwd: string): Promise<RawWorktree[]> {
+async function listWorktrees(runner: GitRunner, cwd: string, commonDir: string): Promise<RawWorktree[]> {
   const out = await runner.text(cwd, ["worktree", "list", "--porcelain", "-z"]);
   const worktrees = parseWorktreeList(out);
   // Git reports the metadata directory as the main worktree for absorbed
   // submodules. core.worktree, relative to that directory, is the actual root.
-  if (worktrees[0] && !worktrees[0].bare) {
+  if (worktrees[0] && !worktrees[0].bare && await realpathSafe(worktrees[0].path) === commonDir) {
     const config = await runner.run(cwd, ["config", "--path", "--get", "core.worktree"], { allowFailure: true });
-    const common = await runner.run(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"], { allowFailure: true });
-    if (config.code === 0 && common.code === 0 && await realpathSafe(worktrees[0].path) === await realpathSafe(common.stdout.toString("utf8").trim())) {
+    if (config.code === 0) {
       const value = config.stdout.toString("utf8").trim();
       if (value) worktrees[0].path = path.resolve(worktrees[0].path, value);
     }

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { GitRunner, RepoStore } from "../src/core";
+import { nestedRepoCandidates } from "../src/core/services/discovery";
 import { cleanup, git, makeRepo, tmpDir, write } from "./helpers";
 
 const dirs: string[] = [];
@@ -132,6 +133,18 @@ describe("worktree discovery", () => {
     expect(store.findWorktree(linked)?.status?.changes).toMatchObject([{ path: "file.txt", area: "unstaged" }]);
     expect(store.findWorktree(nested)?.status?.changes).toMatchObject([{ path: "new.txt", area: "untracked" }]);
     expect(store.allWorktrees).toHaveLength(4);
+  });
+
+  it("finds repositories with parent-tracked files and avoids large output trees", async () => {
+    const root = track(makeRepo());
+    write(root, "tracked/files/notes.txt");
+    git(root, "add", "tracked");
+    const tracked = childRepo(root, "tracked/files");
+    const nested = childRepo(root, "group [dev]/service");
+    for (let i = 0; i < 257; i++) write(root, `results/${i}/log.txt`);
+    write(root, "results/0/nested/.git", "invalid");
+    write(root, "node_modules/pkg/.git", "invalid");
+    expect(await nestedRepoCandidates(new GitRunner(), root)).toEqual([nested, tracked].sort());
   });
 
   it("resolves ordinary clones and linked checkouts in a non-Git workspace", async () => {
