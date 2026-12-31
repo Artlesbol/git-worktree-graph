@@ -1,4 +1,4 @@
-import type { ChangeArea, FileChange, GraphRow } from "../core/model/types";
+import type { Branch, ChangeArea, FileChange, GraphRow } from "../core/model/types";
 
 export const PROTOCOL_VERSION = 1;
 
@@ -15,6 +15,8 @@ export interface WorktreeSummary {
   prunable: boolean;
   hasAgents: boolean;
 }
+
+export type GraphBranch = Pick<Branch, "name" | "kind" | "worktreePath">;
 
 export interface GraphFocus {
   hash: string;
@@ -37,6 +39,7 @@ export type HostMessage =
       repositories?: { root: string; name: string }[];
       repositoryRoot?: string;
       worktrees: WorktreeSummary[];
+      branches?: GraphBranch[];
       /** branch name -> worktree path */
       branchWorktrees: Record<string, string>;
       rows: GraphRow[];
@@ -60,6 +63,7 @@ export type WebviewMessage =
   | { v: number; type: "openCommitFile"; hash: string; file: CommitFile }
   | { v: number; type: "revealWorktree"; path: string }
   | { v: number; type: "focusWorktree"; path: string }
+  | { v: number; type: "focusBranch"; name: string; kind: Branch["kind"] }
   | { v: number; type: "showAllBranches" }
   | { v: number; type: "worktreeChanges"; path: string }
   | { v: number; type: "openWorktreeChange"; path: string; changePath: string; area: ChangeArea }
@@ -74,6 +78,7 @@ const WEBVIEW_TYPES = new Set([
   "openCommitFile",
   "revealWorktree",
   "focusWorktree",
+  "focusBranch",
   "showAllBranches",
   "worktreeChanges",
   "openWorktreeChange",
@@ -93,8 +98,12 @@ export function parseWebviewMessage(value: unknown): WebviewMessage | null {
     return null;
   }
   if ("path" in m || ["revealWorktree", "openWorktreeWindow", "selectRepository",
-    "focusWorktree", "worktreeChanges", "openWorktreeChange"].includes(m.type)) {
+    "focusWorktree",
+  "focusBranch", "worktreeChanges", "openWorktreeChange"].includes(m.type)) {
     if (typeof m.path !== "string" || !m.path) return null;
+  }
+  if (m.type === "focusBranch" && (typeof m.name !== "string" || !m.name || (m.kind !== "local" && m.kind !== "remote"))) {
+    return null;
   }
   if (m.type === "openWorktreeChange" && (
     typeof m.changePath !== "string" || !m.changePath ||

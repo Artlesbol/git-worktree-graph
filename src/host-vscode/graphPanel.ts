@@ -112,6 +112,16 @@ export class GraphPanel {
           }
           break;
         }
+        case "focusBranch": {
+          const branch = repo?.branches.find((b) => b.name === msg.name && b.kind === msg.kind);
+          if (branch) {
+            this.requestFocus({ hash: branch.tip, label: branch.name, worktreePath: branch.worktreePath ?? undefined });
+            if (branch.worktreePath) {
+              void vscode.commands.executeCommand("gitWorktreeGraph.revealWorktree", branch.worktreePath, false);
+            }
+          }
+          break;
+        }
         case "worktreeChanges": {
           const changes = repo?.worktrees.find((w) => w.path === msg.path)?.status?.changes ?? [];
           this.post({ v: PROTOCOL_VERSION, type: "worktreeChanges", path: msg.path, changes: changes.slice(0, 50), total: changes.length });
@@ -211,6 +221,7 @@ export class GraphPanel {
         repositories: this.store.repositories.map((r) => ({ root: r.root, name: r.root.split(/[\\/]/).pop() ?? r.root })),
         repositoryRoot: repo.root,
         worktrees,
+        branches: repo.branches.map(({ name, kind, worktreePath }) => ({ name, kind, worktreePath })),
         branchWorktrees,
         rows: page.rows,
         laneCount: page.laneCount,

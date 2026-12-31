@@ -9,6 +9,7 @@ import {
   WebviewMessage,
   WorktreeSummary,
 } from "../protocol/messages";
+import { BranchPicker } from "./branchPicker";
 import { rowLayout } from "./rowLayout";
 import "./style.css";
 
@@ -76,6 +77,7 @@ function App() {
         if (currentRoot.current !== m.repositoryRoot) {
           currentRoot.current = m.repositoryRoot;
           setSelection(null);
+          setFocus(null);
           listRef.current?.scrollTo({ top: 0 });
           setScrollTop(0);
         }
@@ -178,6 +180,11 @@ function App() {
             </div>
           )}
         </div>
+        {Boolean(state?.branches?.length) && (
+          <BranchPicker branches={state?.branches ?? []}
+            onSelect={(branch) => send({ type: "focusBranch", name: branch.name, kind: branch.kind })}
+          />
+        )}
         <button class="toolbar-control toolbar-refresh" onClick={() => send({ type: "refresh" })}>
           Refresh
         </button>

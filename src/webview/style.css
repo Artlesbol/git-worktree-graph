@@ -195,3 +195,71 @@ body.vscode-light, body.vscode-high-contrast-light { color-scheme: light; }
 .st-M { color: var(--vscode-gitDecoration-modifiedResourceForeground, #d29922); }
 .st-R { color: var(--vscode-gitDecoration-renamedResourceForeground, #58a6ff); }
 .muted { color: var(--vscode-descriptionForeground); padding: 3px 4px; }
+
+.branch-picker { position: relative; justify-self: start; width: min(100%, 32ch); }
+.branch-search {
+  width: 100%;
+  padding-inline-end: 26px;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  cursor: text;
+}
+.branch-search:hover { background: var(--vscode-input-background); }
+.branch-search::placeholder { color: var(--vscode-input-placeholderForeground); }
+.branch-shortcut {
+  position: absolute;
+  inset-inline-end: 6px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  border: 1px solid var(--toolbar-border);
+  border-radius: 4px;
+  padding: 0 3px;
+  font-size: 0.85em;
+  color: var(--vscode-descriptionForeground);
+  pointer-events: none;
+}
+.branch-options {
+  z-index: 2;
+  position: absolute;
+  inset-block-start: calc(100% + 5px);
+  inset-inline-start: 0;
+  box-sizing: border-box;
+  width: clamp(100%, 50ch, min(65vw, 460px));
+  max-height: min(260px, 50vh);
+  margin: 0;
+  padding: 4px;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--toolbar-border);
+  border-radius: 8px;
+  background: var(--vscode-dropdown-background, var(--vscode-editor-background));
+  color: var(--vscode-dropdown-foreground, var(--vscode-foreground));
+  box-shadow: 0 4px 14px var(--vscode-widget-shadow);
+}
+.branch-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.branch-option[aria-selected="true"] {
+  background: var(--vscode-list-activeSelectionBackground);
+  color: var(--vscode-list-activeSelectionForeground);
+}
+.branch-option:hover { box-shadow: inset 0 0 0 1px var(--vscode-focusBorder); }
+.branch-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.branch-kind { margin-inline-start: auto; font-size: 0.86em; opacity: 0.8; }
+.branch-kind-wt {
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--vscode-badge-background);
+  color: var(--vscode-badge-foreground);
+  opacity: 1;
+}
+@media (max-width: 520px) {
+  .graph-toolbar { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
+  .branch-picker { grid-column: 1 / -1; grid-row: 2; width: min(100%, 40ch); }
+  .branch-options { width: min(70vw, 50ch); }
+}
