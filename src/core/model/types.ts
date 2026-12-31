@@ -12,6 +12,7 @@ export interface WorktreeStatus {
   changes: FileChange[];
   /** Number of distinct dirty paths. */
   dirtyCount: number;
+  mergeHead?: string;
   upstream: string | null;
   ahead: number;
   behind: number;

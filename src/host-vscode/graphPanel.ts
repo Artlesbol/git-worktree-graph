@@ -122,6 +122,16 @@ export class GraphPanel {
           }
           break;
         }
+        case "mergeBranch":
+          if (repo) await vscode.commands.executeCommand("gitWorktreeGraph.mergeBranch");
+          break;
+        case "mergeIntoWorktree":
+        case "finishMerge":
+        case "abortMerge":
+          if (repo?.worktrees.some((wt) => wt.path === msg.path)) {
+            await vscode.commands.executeCommand(`gitWorktreeGraph.${msg.type}`, msg.path);
+          }
+          break;
         case "worktreeChanges": {
           const changes = repo?.worktrees.find((w) => w.path === msg.path)?.status?.changes ?? [];
           this.post({ v: PROTOCOL_VERSION, type: "worktreeChanges", path: msg.path, changes: changes.slice(0, 50), total: changes.length });
@@ -208,6 +218,8 @@ export class GraphPanel {
         locked: w.locked,
         prunable: w.prunable,
         hasAgents: w.agents.length > 0,
+        merging: Boolean(w.status?.mergeHead),
+        conflicts: w.status?.changes.some((change) => change.area === "conflict"),
       }));
       const branchWorktrees: Record<string, string> = Object.create(null);
       for (const b of repo.branches) {

@@ -4,6 +4,7 @@ import * as vscode from "vscode";
 import { GitOps, GitRunner, RepoStore, Worktree } from "../core";
 import { BASELINE_SCHEME, BaselineContentProvider, openChange } from "./diff";
 import { GraphPanel } from "./graphPanel";
+import { registerMergeCommands } from "./mergeCommands";
 import {
   AgentsNode,
   AgentsProvider,
@@ -125,6 +126,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const reg = (id: string, fn: (...a: never[]) => unknown) =>
     context.subscriptions.push(vscode.commands.registerCommand(`gitWorktreeGraph.${id}`, fn as never));
 
+  registerMergeCommands(context, store, ops);
   reg("refresh", guarded(async () => void (await store.refresh())));
   reg("open", guarded(async () => GraphPanel.show(context, store, runner)));
   reg(

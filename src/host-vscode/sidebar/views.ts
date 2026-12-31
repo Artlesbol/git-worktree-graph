@@ -127,7 +127,7 @@ export class WorktreesProvider extends BaseProvider<WtNode> {
       const sync = wt.status
         ? `${wt.status.ahead ? ` ↑${wt.status.ahead}` : ""}${wt.status.behind ? ` ↓${wt.status.behind}` : ""}`
         : "";
-      item.description = `${ref}${dirty ? ` · ${dirty} changed` : ""}${sync}${wt.locked ? " · locked" : ""}${wt.prunable ? " · stale" : ""}`;
+      item.description = `${ref}${dirty ? ` · ${dirty} changed` : ""}${sync}${wt.locked ? " · locked" : ""}${wt.prunable ? " · stale" : ""}${wt.status?.mergeHead ? " · merging" : ""}`;
       item.iconPath = new vscode.ThemeIcon(
         wt.prunable ? "warning" : wt.locked ? "lock" : wt.isMain ? "repo" : "git-branch",
       );
@@ -141,6 +141,7 @@ export class WorktreesProvider extends BaseProvider<WtNode> {
           : wt.locked
             ? "worktree.locked"
             : "worktree.linked";
+      if (wt.status?.mergeHead) item.contextValue += ".merging";
       if (dirty === 0) {
         item.collapsibleState = vscode.TreeItemCollapsibleState.None;
       }

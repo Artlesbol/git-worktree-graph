@@ -14,6 +14,8 @@ export interface WorktreeSummary {
   locked: boolean;
   prunable: boolean;
   hasAgents: boolean;
+  merging?: boolean;
+  conflicts?: boolean;
 }
 
 export type GraphBranch = Pick<Branch, "name" | "kind" | "worktreePath">;
@@ -65,6 +67,8 @@ export type WebviewMessage =
   | { v: number; type: "focusWorktree"; path: string }
   | { v: number; type: "focusBranch"; name: string; kind: Branch["kind"] }
   | { v: number; type: "showAllBranches" }
+  | { v: number; type: "mergeBranch" }
+  | { v: number; type: "mergeIntoWorktree" | "finishMerge" | "abortMerge"; path: string }
   | { v: number; type: "worktreeChanges"; path: string }
   | { v: number; type: "openWorktreeChange"; path: string; changePath: string; area: ChangeArea }
   | { v: number; type: "openWorktreeWindow"; path: string };
@@ -80,6 +84,10 @@ const WEBVIEW_TYPES = new Set([
   "focusWorktree",
   "focusBranch",
   "showAllBranches",
+  "mergeBranch",
+  "mergeIntoWorktree",
+  "finishMerge",
+  "abortMerge",
   "worktreeChanges",
   "openWorktreeChange",
   "openWorktreeWindow",
@@ -98,7 +106,7 @@ export function parseWebviewMessage(value: unknown): WebviewMessage | null {
     return null;
   }
   if (["revealWorktree", "openWorktreeWindow", "selectRepository", "focusWorktree",
-    "worktreeChanges", "openWorktreeChange"].includes(m.type) && (typeof m.path !== "string" || !m.path)) {
+    "worktreeChanges", "openWorktreeChange", "mergeIntoWorktree", "finishMerge", "abortMerge"].includes(m.type) && (typeof m.path !== "string" || !m.path)) {
     return null;
   }
   if (m.type === "focusBranch" && (typeof m.name !== "string" || !m.name || (m.kind !== "local" && m.kind !== "remote"))) {

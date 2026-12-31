@@ -182,9 +182,14 @@ function App() {
             onSelect={(branch) => send({ type: "focusBranch", name: branch.name, kind: branch.kind })}
           />
         )}
-        <button class="toolbar-control toolbar-refresh" onClick={() => send({ type: "refresh" })}>
-          Refresh
-        </button>
+        <div class="toolbar-actions">
+          <button type="button" class="toolbar-control" disabled={!state?.branches?.length}
+            onClick={() => send({ type: "mergeBranch" })}
+          >
+            Merge…
+          </button>
+          <button type="button" class="toolbar-control" onClick={() => send({ type: "refresh" })}>Refresh</button>
+        </div>
       </header>
       {error && <div class="error" role="alert">{error}</div>}
       {state?.historyLabel && (
@@ -297,6 +302,7 @@ function changedFiles(count: number): string {
 }
 
 function worktreeStatus(wt: WorktreeSummary): string {
+  if (wt.merging) return wt.conflicts ? "Merge conflicts" : "Merge in progress";
   return wt.prunable ? "Stale worktree" : wt.dirty ? changedFiles(wt.dirty) : "Clean";
 }
 
@@ -335,6 +341,21 @@ function WorktreeCard({ worktree: wt, details, onCommit }: {
           <strong>{wt.name}</strong>
           <span class={`detail-status ${wt.dirty ? "detail-dirty" : ""}`}>{worktreeStatus(wt)}</span>
           <button type="button" class="text-action" onClick={onCommit}>Commit details</button>
+          {wt.merging ? (
+            <>
+              <button type="button" class="text-action" disabled={wt.conflicts}
+                title={wt.conflicts ? "Resolve and stage all conflicts first" : undefined}
+                onClick={() => send({ type: "finishMerge", path: wt.path })}
+              >Finish merge</button>
+              <button type="button" class="text-action"
+                onClick={() => send({ type: "abortMerge", path: wt.path })}
+              >Abort merge…</button>
+            </>
+          ) : wt.branch && !wt.prunable && (
+            <button type="button" class="text-action"
+              onClick={() => send({ type: "mergeIntoWorktree", path: wt.path })}
+            >Merge into this worktree…</button>
+          )}
         </div>
         <span class="detail-meta" title={wt.path}>
           {wt.branch ?? "Detached HEAD"}{wt.ahead ? ` · ↑${wt.ahead}` : ""}{wt.behind ? ` · ↓${wt.behind}` : ""}{wt.locked ? " · Locked" : ""} · {wt.path}

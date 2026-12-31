@@ -63,18 +63,21 @@ export async function listWorktrees(runner: GitRunner, cwd: string): Promise<Raw
   return worktrees;
 }
 
+export async function readMergeHead(runner: GitRunner, worktreePath: string): Promise<string | undefined> {
+  const result = await runner.run(worktreePath, ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], { allowFailure: true });
+  return result.code === 0 ? result.stdout.toString("utf8").trim() : undefined;
+}
+
 export async function readStatus(runner: GitRunner, worktreePath: string): Promise<WorktreeStatus> {
-  const out = await runner.text(worktreePath, [
-    "status",
-    "--porcelain=v2",
-    "-z",
-    "--branch",
-    "--untracked-files=all",
+  const [out, mergeHead] = await Promise.all([
+    runner.text(worktreePath, ["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"]),
+    readMergeHead(runner, worktreePath),
   ]);
   const parsed = parseStatusV2(out);
   return {
     changes: parsed.changes,
     dirtyCount: new Set(parsed.changes.map((c) => c.path)).size,
+    mergeHead,
     upstream: parsed.upstream,
     ahead: parsed.ahead,
     behind: parsed.behind,

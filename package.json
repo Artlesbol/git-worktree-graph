@@ -164,6 +164,30 @@
         "title": "Create Worktree for Branch",
         "category": "Worktree Graph",
         "icon": "$(add)"
+      },
+      {
+        "command": "gitWorktreeGraph.mergeBranch",
+        "title": "Merge Branch…",
+        "category": "Worktree Graph",
+        "icon": "$(git-merge)"
+      },
+      {
+        "command": "gitWorktreeGraph.mergeIntoWorktree",
+        "title": "Merge into This Worktree…",
+        "category": "Worktree Graph",
+        "icon": "$(git-merge)"
+      },
+      {
+        "command": "gitWorktreeGraph.finishMerge",
+        "title": "Finish Merge",
+        "category": "Worktree Graph",
+        "icon": "$(check)"
+      },
+      {
+        "command": "gitWorktreeGraph.abortMerge",
+        "title": "Abort Merge…",
+        "category": "Worktree Graph",
+        "icon": "$(discard)"
       }
     ],
     "menus": {
@@ -232,7 +256,7 @@
         },
         {
           "command": "gitWorktreeGraph.stage",
-          "when": "viewItem =~ /^change\\.(unstaged|untracked)$/",
+          "when": "viewItem =~ /^change\\.(unstaged|untracked|conflict)$/",
           "group": "inline@1"
         },
         {
@@ -259,6 +283,26 @@
           "command": "gitWorktreeGraph.openWorktreeWindow",
           "when": "viewItem == branch.wt",
           "group": "inline@1"
+        },
+        {
+          "command": "gitWorktreeGraph.mergeBranch",
+          "when": "view == gitWorktreeGraph.branches && viewItem =~ /^branch\\./",
+          "group": "merge@1"
+        },
+        {
+          "command": "gitWorktreeGraph.mergeIntoWorktree",
+          "when": "view == gitWorktreeGraph.worktrees && viewItem =~ /^worktree\\.(main|linked|locked)$/",
+          "group": "merge@1"
+        },
+        {
+          "command": "gitWorktreeGraph.finishMerge",
+          "when": "view == gitWorktreeGraph.worktrees && viewItem =~ /^worktree\\..*\\.merging$/",
+          "group": "merge@1"
+        },
+        {
+          "command": "gitWorktreeGraph.abortMerge",
+          "when": "view == gitWorktreeGraph.worktrees && viewItem =~ /^worktree\\..*\\.merging$/",
+          "group": "merge@2"
         }
       ],
       "commandPalette": [
@@ -288,6 +332,18 @@
         },
         {
           "command": "gitWorktreeGraph.createWorktreeForBranch",
+          "when": "false"
+        },
+        {
+          "command": "gitWorktreeGraph.mergeIntoWorktree",
+          "when": "false"
+        },
+        {
+          "command": "gitWorktreeGraph.finishMerge",
+          "when": "false"
+        },
+        {
+          "command": "gitWorktreeGraph.abortMerge",
           "when": "false"
         }
       ]
