@@ -10,3 +10,4 @@ esbuild.mjs
 vite.config.ts
 **/*.map
 node_modules/**
+media/logo-0*.svg

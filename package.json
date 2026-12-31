@@ -4,6 +4,7 @@
   "description": "Git graph and source-control sidebar where worktrees and AGENTS.md are first-class citizens.",
   "version": "0.1.5",
   "publisher": "Artlesbol",
+  "icon": "media/logo.png",
   "license": "MIT",
   "repository": {
     "type": "git",

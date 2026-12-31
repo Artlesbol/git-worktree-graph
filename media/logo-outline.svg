@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc" fill="none" stroke="#073E3A" stroke-width="36" stroke-linecap="round" stroke-linejoin="round">
+  <title id="title">Git Worktree Graph — Sprout Outline</title>
+  <desc id="desc">Three outlined leaves with curved Git branches growing from a shared commit.</desc>
+  <g id="leaves">
+    <path d="M551 174q32-20 52 12c76 121 40 224-124 288-75-126-56-226 72-300Z"/>
+    <path d="M163 349q2-33 35-30c145 16 224 105 222 239-166-5-269-83-257-209Z"/>
+    <path d="M861 431q0-33-34-32c-150 6-247 78-270 218 183 3 304-66 304-186Z"/>
+  </g>
+  <g id="branches">
+    <path d="M510 708C498 586 431 501 538 316"/>
+    <path d="M495 631C467 546 358 537 287 437"/>
+    <path d="M506 680C531 591 650 586 714 502"/>
+    <circle cx="512" cy="780" r="68"/>
+  </g>
+  <g id="commits" fill="#073E3A" stroke="none">
+    <circle cx="538" cy="316" r="42"/>
+    <circle cx="287" cy="437" r="42"/>
+    <circle cx="714" cy="502" r="42"/>
+  </g>
+</svg>
