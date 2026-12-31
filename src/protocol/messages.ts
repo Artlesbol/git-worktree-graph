@@ -27,8 +27,9 @@ export type HostMessage =
   | {
       v: number;
       type: "state";
-      repositories: { root: string; name: string }[];
-      repositoryRoot: string;
+      /** Older extension hosts may still send v1 state during an in-place update. */
+      repositories?: { root: string; name: string }[];
+      repositoryRoot?: string;
       worktrees: WorktreeSummary[];
       /** branch name -> worktree path */
       branchWorktrees: Record<string, string>;

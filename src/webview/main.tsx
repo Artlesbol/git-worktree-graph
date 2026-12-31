@@ -6,7 +6,6 @@ import {
   HostMessage,
   PROTOCOL_VERSION,
   WebviewMessage,
-  WorktreeSummary,
 } from "../protocol/messages";
 import "./style.css";
 
@@ -23,16 +22,7 @@ const ROW_H = 26;
 const LANE_W = 14;
 const PALETTE = ["#4fc1ff", "#c586c0", "#dcdcaa", "#4ec9b0", "#ce9178", "#9cdcfe", "#d7ba7d", "#b5cea8"];
 
-interface State {
-  repositories: { root: string; name: string }[];
-  repositoryRoot: string;
-  worktrees: WorktreeSummary[];
-  branchWorktrees: Record<string, string>;
-  rows: GraphRow[];
-  laneCount: number;
-  hasMore: boolean;
-  focusHash?: string;
-}
+type State = Extract<HostMessage, { type: "state" }>;
 
 function App() {
   const [state, setState] = useState<State | null>(null);
@@ -92,6 +82,7 @@ function App() {
     }
   };
 
+  const repositories = state?.repositories ?? [];
   const rows = state?.rows ?? [];
   const first = Math.max(0, Math.floor(scrollTop / ROW_H) - 10);
   const last = Math.min(rows.length, Math.ceil((scrollTop + height) / ROW_H) + 10);
@@ -102,13 +93,13 @@ function App() {
     <div class="app">
       <header>
         <strong>Worktree Graph</strong>
-        {(state?.repositories.length ?? 0) > 1 && (
+        {repositories.length > 1 && (
           <select aria-label="Repository" value={state?.repositoryRoot} onChange={(e) => {
             setSelected(null);
             setFiles({});
             send({ type: "selectRepository", path: e.currentTarget.value });
           }}>
-            {state?.repositories.map((r) => <option key={r.root} value={r.root} title={r.root}>{r.name} — {r.root}</option>)}
+            {repositories.map((r) => <option key={r.root} value={r.root} title={r.root}>{r.name} — {r.root}</option>)}
           </select>
         )}
         <div class="wts">
