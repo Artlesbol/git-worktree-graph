@@ -3,6 +3,7 @@
 A Git Graph–style VS Code extension where **worktrees** and **AGENTS.md** are first-class citizens.
 
 - **Discovery is pure git.** Worktrees are found via `git worktree list --porcelain -z` from the main repository's metadata, so worktrees under a gitignored `.worktree/`, outside the repo, or behind symlinks are all found. Opening any worktree resolves to the same repository.
+- **Multiple repositories.** Workspace folders, initialized Git submodules, and unignored nested repositories exposed by Git are discovered. Each repository’s worktrees and changes appear in the sidebar; select a repository in the graph to see its branches and commits. Ignored nested repositories can be added as workspace folders.
 - **Sidebar** (Activity Bar → *Worktree Graph*)
   - **Worktrees**: branch, dirty count, ahead/behind, locked/stale state; expandable Staged / Changes / Untracked / Conflicts. Click a change to open a diff whose right side is the **real file on disk** (editable). Stage / unstage / discard / commit, open in a new window, lock/unlock, remove, prune.
   - **Branches**: local & remote, with a marker for branches that already have a worktree; create a worktree from any branch.

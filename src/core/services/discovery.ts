@@ -49,7 +49,18 @@ export async function resolveRepo(runner: GitRunner, anyPath: string): Promise<R
 
 export async function listWorktrees(runner: GitRunner, cwd: string): Promise<RawWorktree[]> {
   const out = await runner.text(cwd, ["worktree", "list", "--porcelain", "-z"]);
-  return parseWorktreeList(out);
+  const worktrees = parseWorktreeList(out);
+  // Git reports the metadata directory as the main worktree for absorbed
+  // submodules. core.worktree, relative to that directory, is the actual root.
+  if (worktrees[0] && !worktrees[0].bare) {
+    const config = await runner.run(cwd, ["config", "--path", "--get", "core.worktree"], { allowFailure: true });
+    const common = await runner.run(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"], { allowFailure: true });
+    if (config.code === 0 && common.code === 0 && await realpathSafe(worktrees[0].path) === await realpathSafe(common.stdout.toString("utf8").trim())) {
+      const value = config.stdout.toString("utf8").trim();
+      if (value) worktrees[0].path = path.resolve(worktrees[0].path, value);
+    }
+  }
+  return worktrees;
 }
 
 export async function readStatus(runner: GitRunner, worktreePath: string): Promise<WorktreeStatus> {

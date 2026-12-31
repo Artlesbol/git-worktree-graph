@@ -60,7 +60,7 @@ export class WorktreesProvider extends BaseProvider<WtNode> {
   getChildren(element?: WtNode): WtNode[] {
     const repo = this.store.snapshot;
     if (!element) {
-      this.roots = new Map((repo?.worktrees ?? []).map((w) => [w.path, new WorktreeNode(w)]));
+      this.roots = new Map(this.store.allWorktrees.map((w) => [w.path, new WorktreeNode(w)]));
       return [...this.roots.values()];
     }
     if (element.kind === "worktree") {
@@ -205,7 +205,7 @@ export class AgentsProvider extends BaseProvider<AgentsNode> {
       .get<boolean>("showIgnoredAgents", true);
     const filter = (docs: AgentsDoc[]) => docs.filter((d) => showIgnored || d.state !== "ignored");
     if (!element) {
-      return repo.worktrees.map((wt) => ({ kind: "wt" as const, wt, docs: filter(wt.agents) }));
+      return this.store.allWorktrees.map((wt) => ({ kind: "wt" as const, wt, docs: filter(wt.agents) }));
     }
     if (element.kind === "wt") {
       return element.docs.map((doc) => ({ kind: "doc" as const, doc }));

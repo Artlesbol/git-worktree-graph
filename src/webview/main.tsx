@@ -24,6 +24,8 @@ const LANE_W = 14;
 const PALETTE = ["#4fc1ff", "#c586c0", "#dcdcaa", "#4ec9b0", "#ce9178", "#9cdcfe", "#d7ba7d", "#b5cea8"];
 
 interface State {
+  repositories: { root: string; name: string }[];
+  repositoryRoot: string;
   worktrees: WorktreeSummary[];
   branchWorktrees: Record<string, string>;
   rows: GraphRow[];
@@ -100,6 +102,15 @@ function App() {
     <div class="app">
       <header>
         <strong>Worktree Graph</strong>
+        {(state?.repositories.length ?? 0) > 1 && (
+          <select aria-label="Repository" value={state?.repositoryRoot} onChange={(e) => {
+            setSelected(null);
+            setFiles({});
+            send({ type: "selectRepository", path: e.currentTarget.value });
+          }}>
+            {state?.repositories.map((r) => <option key={r.root} value={r.root} title={r.root}>{r.name} — {r.root}</option>)}
+          </select>
+        )}
         <div class="wts">
           {(state?.worktrees ?? []).map((w) => (
             <button

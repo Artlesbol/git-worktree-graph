@@ -27,7 +27,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const runner = new GitRunner();
   const ops = new GitOps(runner);
-  const store = new RepoStore(runner, folder.uri.fsPath);
+  const store = new RepoStore(runner, folder.uri.fsPath, true, () => (vscode.workspace.workspaceFolders ?? []).slice(1).map((f) => f.uri.fsPath));
 
   const worktreesProvider = new WorktreesProvider(store);
   const worktreesView = vscode.window.createTreeView("gitWorktreeGraph.worktrees", {
@@ -50,8 +50,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const repo = store.snapshot;
     void vscode.commands.executeCommand("setContext", "gitWorktreeGraph.hasRepo", Boolean(repo));
     if (repo) {
-      const dirty = repo.worktrees.filter((w) => (w.status?.dirtyCount ?? 0) > 0).length;
-      status.text = `$(git-branch) ${repo.worktrees.length} worktrees${dirty ? ` · ${dirty} dirty` : ""}`;
+      const dirty = store.allWorktrees.filter((w) => (w.status?.dirtyCount ?? 0) > 0).length;
+      status.text = `$(git-branch) ${store.allWorktrees.length} worktrees${dirty ? ` · ${dirty} dirty` : ""}`;
       status.show();
     } else {
       status.hide();
@@ -95,7 +95,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     if (known) {
       return known;
     }
-    const list = store.snapshot?.worktrees ?? [];
+    const list = store.allWorktrees;
     const pick = await vscode.window.showQuickPick(
       list.map((w) => ({ label: path.basename(w.path), description: w.branch ?? "detached", detail: w.path, w })),
       { placeHolder },
@@ -131,6 +131,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     "revealInGraph",
     guarded(async (arg: Arg) => {
       const wt = await pickWorktree(arg, "Show which worktree HEAD in the graph?");
+      if (wt) {
+        const repo = store.repoForWorktree(wt.path);
+        if (repo) store.selectRepository(repo.root);
+      }
       GraphPanel.show(context, store, runner, wt?.head);
     }),
   );
@@ -332,8 +336,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg(
     "removeWorktree",
     guarded(async (arg: Arg) => {
-      const repo = store.snapshot;
       const wt = wtOf(arg);
+      const repo = wt ? store.repoForWorktree(wt.path) : undefined;
       if (!repo || !wt || wt.isMain) {
         return;
       }
@@ -366,8 +370,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       lock ? "lockWorktree" : "unlockWorktree",
       guarded(async (arg: Arg) => {
         const wt = wtOf(arg);
-        if (store.snapshot && wt) {
-          await ops.lockWorktree(store.snapshot.root, wt.path, lock);
+        if (wt && store.repoForWorktree(wt.path)) {
+          await ops.lockWorktree(store.repoForWorktree(wt.path)!.root, wt.path, lock);
           await store.refresh();
         }
       }),
@@ -386,7 +390,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg(
     "compareAgentsWithMain",
     guarded(async (node: AgentsNode) => {
-      const main = store.snapshot?.worktrees.find((w) => w.isMain);
+      const main = node?.kind === "doc" ? store.repoForWorktree(node.doc.worktreePath)?.worktrees.find((w) => w.isMain) : undefined;
       if (node?.kind !== "doc" || !main) {
         return;
       }
@@ -410,7 +414,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 }
 
 function owningWorktree(store: RepoStore, file: string): Worktree | undefined {
-  const list = store.snapshot?.worktrees ?? [];
+  const list = store.allWorktrees;
   return list
     .filter((w) => file === w.path || file.startsWith(w.path + path.sep))
     .sort((a, b) => b.path.length - a.path.length)[0];

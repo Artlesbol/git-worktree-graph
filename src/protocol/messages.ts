@@ -27,6 +27,8 @@ export type HostMessage =
   | {
       v: number;
       type: "state";
+      repositories: { root: string; name: string }[];
+      repositoryRoot: string;
       worktrees: WorktreeSummary[];
       /** branch name -> worktree path */
       branchWorktrees: Record<string, string>;
@@ -42,6 +44,7 @@ export type HostMessage =
 export type WebviewMessage =
   | { v: number; type: "ready" }
   | { v: number; type: "refresh" }
+  | { v: number; type: "selectRepository"; path: string }
   | { v: number; type: "loadMore" }
   | { v: number; type: "commitFiles"; hash: string }
   | { v: number; type: "openCommitFile"; hash: string; file: CommitFile }
@@ -51,6 +54,7 @@ export type WebviewMessage =
 const WEBVIEW_TYPES = new Set([
   "ready",
   "refresh",
+  "selectRepository",
   "loadMore",
   "commitFiles",
   "openCommitFile",
@@ -70,7 +74,7 @@ export function parseWebviewMessage(value: unknown): WebviewMessage | null {
   if ((m.type === "commitFiles" || m.type === "openCommitFile") && !/^[0-9a-f]{7,64}$/.test(String(m.hash))) {
     return null;
   }
-  if ((m.type === "revealWorktree" || m.type === "openWorktreeWindow") && typeof m.path !== "string") {
+  if ((m.type === "revealWorktree" || m.type === "openWorktreeWindow" || m.type === "selectRepository") && typeof m.path !== "string") {
     return null;
   }
   if (m.type === "openCommitFile" && (typeof m.file !== "object" || m.file === null)) {

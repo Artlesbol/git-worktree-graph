@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 import * as path from "node:path";
+import * as fs from "node:fs/promises";
 import { GitRunner } from "./git/runner";
 import { Repo, Worktree } from "./model/types";
 import {
@@ -24,15 +25,31 @@ export interface StoreChange {
 export class RepoStore {
   private readonly emitter = new EventEmitter();
   private repo: Repo | null = null;
+  private repos: Repo[] = [];
+  private selectedRoot: string | undefined;
   private pending: Promise<void> = Promise.resolve();
 
   constructor(
     readonly runner: GitRunner,
     private readonly startPath: string,
+    private readonly includeNested = false,
+    private readonly additionalPaths: () => string[] = () => [],
   ) {}
 
   get snapshot(): Repo | null {
     return this.repo;
+  }
+
+  get repositories(): readonly Repo[] { return this.repos; }
+  get allWorktrees(): Worktree[] { return this.repos.flatMap((r) => r.worktrees); }
+  repoForWorktree(p: string): Repo | undefined { return this.repos.find((r) => r.worktrees.some((w) => w.path === p)); }
+  selectRepository(root: string): void {
+    const repo = this.repos.find((r) => r.root === root);
+    if (repo && repo !== this.repo) {
+      this.selectedRoot = root;
+      this.repo = repo;
+      this.emitter.emit("change", { scope: "all" } satisfies StoreChange);
+    }
   }
 
   onDidChange(listener: (change: StoreChange) => void): () => void {
@@ -52,7 +69,7 @@ export class RepoStore {
 
   /** Refresh only one worktree's status and AGENTS.md docs. */
   async refreshWorktree(worktreePath: string): Promise<void> {
-    const repo = this.repo;
+    const repo = this.repoForWorktree(worktreePath);
     const wt = repo?.worktrees.find((w) => w.path === worktreePath);
     if (!repo || !wt || wt.bare || wt.prunable) {
       return;
@@ -69,10 +86,10 @@ export class RepoStore {
 
   /** Paths a host should watch (all outside the possibly-ignored working trees). */
   watchTargets(): string[] {
-    const repo = this.repo;
-    if (!repo) {
-      return [];
-    }
+    return this.repos.flatMap((repo) => this.repoWatchTargets(repo));
+  }
+
+  private repoWatchTargets(repo: Repo): string[] {
     const c = repo.commonDir;
     const targets = [
       path.join(c, "worktrees"),
@@ -91,16 +108,54 @@ export class RepoStore {
   }
 
   findWorktree(p: string): Worktree | undefined {
-    return this.repo?.worktrees.find((w) => w.path === p);
+    return this.allWorktrees.find((w) => w.path === p);
   }
 
   private async doRefresh(): Promise<void> {
-    const resolved = await resolveRepo(this.runner, this.startPath);
-    if (!resolved) {
-      this.repo = null;
-      this.emitter.emit("change", { scope: "all" } satisfies StoreChange);
-      return;
+    const paths = [this.startPath, ...this.additionalPaths()];
+    const repos: Repo[] = [];
+    const seen = new Set<string>();
+    for (let i = 0; i < paths.length; i++) {
+      const resolved = await resolveRepo(this.runner, paths[i]).catch(() => null);
+      if (!resolved || seen.has(resolved.commonDir)) continue;
+      seen.add(resolved.commonDir);
+      const repo = await this.loadRepo(resolved);
+      repos.push(repo);
+      if (this.includeNested) {
+        for (const wt of repo.worktrees) {
+          if (!wt.bare && !wt.prunable) paths.push(...await this.nestedCandidates(wt.path).catch(() => []));
+        }
+      }
     }
+    this.repos = repos;
+    this.repo = repos.find((r) => r.root === this.selectedRoot) ?? repos[0] ?? null;
+    this.selectedRoot = this.repo?.root;
+    this.emitter.emit("change", { scope: "all" } satisfies StoreChange);
+  }
+
+  private async nestedCandidates(root: string): Promise<string[]> {
+    const [tracked, untracked] = await Promise.all([
+      this.runner.text(root, ["ls-files", "--stage", "-z"]),
+      this.runner.text(root, ["ls-files", "--others", "--exclude-standard", "--directory", "-z"]),
+    ]);
+    const candidates = [
+      ...tracked.split("\0").filter((entry) => entry.startsWith("160000 ")).map((entry) => entry.slice(entry.indexOf("\t") + 1)),
+      ...untracked.split("\0").filter((entry) => entry.endsWith("/")),
+    ];
+    const results = await Promise.all(candidates.map(async (candidate) => {
+      const full = path.join(root, candidate);
+      try {
+        if (!(await fs.stat(full)).isDirectory()) return null;
+        const result = await this.runner.run(full, ["rev-parse", "--show-toplevel"], { allowFailure: true });
+        if (result.code !== 0) return null;
+        const top = await realpathSafe(result.stdout.toString("utf8").trim());
+        return top === await realpathSafe(full) ? top : null;
+      } catch { return null; }
+    }));
+    return results.filter((p): p is string => p !== null);
+  }
+
+  private async loadRepo(resolved: { root: string; commonDir: string }): Promise<Repo> {
     const raw = await listWorktrees(this.runner, resolved.root);
     const mainPath = raw[0] ? await realpathSafe(raw[0].path) : null;
     const [worktrees, branches] = await Promise.all([
@@ -113,7 +168,6 @@ export class RepoStore {
         b.worktreePath = realByRaw.get(b.worktreePath) ?? b.worktreePath;
       }
     }
-    this.repo = { root: resolved.root, commonDir: resolved.commonDir, worktrees, branches };
-    this.emitter.emit("change", { scope: "all" } satisfies StoreChange);
+    return { root: resolved.root, commonDir: resolved.commonDir, worktrees, branches };
   }
 }

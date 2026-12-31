@@ -81,6 +81,36 @@ describe("worktree discovery", () => {
     expect(store.snapshot!.worktrees).toHaveLength(1);
   });
 
+  it("discovers submodules, nested repositories and their own changes", async () => {
+    const root = track(makeRepo());
+    const source = track(makeRepo());
+    git(root, "-c", "protocol.file.allow=always", "submodule", "add", "-q", source, "module");
+    git(root, "add", "-A");
+    git(root, "commit", "-qm", "add module");
+    const nested = path.join(root, "nested");
+    fs.mkdirSync(nested);
+    git(nested, "init", "-q", "-b", "main");
+    write(nested, "file.txt", "initial");
+    git(nested, "add", ".");
+    git(nested, "commit", "-qm", "initial");
+    write(nested, "file.txt", "changed");
+    write(path.join(root, "module"), "README.md", "module change");
+    const store = new RepoStore(new GitRunner(), root, true);
+    await store.refresh();
+    expect(store.repositories.map((r) => r.root).sort()).toEqual([root, path.join(root, "module"), nested].sort());
+    expect(store.repoForWorktree(nested)?.worktrees[0].status?.changes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: "file.txt", area: "unstaged" }),
+    ]));
+    expect(store.repoForWorktree(path.join(root, "module"))?.worktrees[0].status?.dirtyCount).toBe(1);
+    store.selectRepository(nested);
+    expect(store.snapshot?.root).toBe(nested);
+    write(nested, "file.txt", "another change");
+    await store.refreshWorktree(nested);
+    expect(store.snapshot?.worktrees[0].status?.dirtyCount).toBe(1);
+    await store.refresh();
+    expect(store.snapshot?.root).toBe(nested);
+  });
+
   it("returns null outside a repo", async () => {
     const d = track(tmpDir());
     const store = new RepoStore(new GitRunner(), d);

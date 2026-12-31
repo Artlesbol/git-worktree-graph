@@ -84,6 +84,9 @@ export class GraphPanel {
         case "refresh":
           await this.store.refresh();
           break;
+        case "selectRepository":
+          this.store.selectRepository(msg.path);
+          break;
         case "loadMore":
           this.limit += vscode.workspace
             .getConfiguration("gitWorktreeGraph")
@@ -123,6 +126,7 @@ export class GraphPanel {
     }
     try {
       const page = await loadGraph(this.runner, repo.root, repo.worktrees, this.limit);
+      if (this.store.snapshot?.root !== repo.root) return;
       const worktrees: WorktreeSummary[] = repo.worktrees.map((w) => ({
         path: w.path,
         name: w.path.split("/").pop() ?? w.path,
@@ -145,6 +149,8 @@ export class GraphPanel {
       this.post({
         v: PROTOCOL_VERSION,
         type: "state",
+        repositories: this.store.repositories.map((r) => ({ root: r.root, name: r.root.split(/[\\/]/).pop() ?? r.root })),
+        repositoryRoot: repo.root,
         worktrees,
         branchWorktrees,
         rows: page.rows,
