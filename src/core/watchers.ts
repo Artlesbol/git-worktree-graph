@@ -1,12 +1,11 @@
 import * as fs from "node:fs";
-import * as vscode from "vscode";
-import { RepoStore } from "../core";
+import { RepoStore } from "./store";
 
 /**
  * Watches git metadata (outside possibly-ignored working trees) with node fs.watch,
  * debounced, and re-targets itself after each full refresh.
  */
-export class MetadataWatcher implements vscode.Disposable {
+export class MetadataWatcher {
   private watchers = new Map<string, fs.FSWatcher>();
   private timer: NodeJS.Timeout | undefined;
   private readonly unsubscribe: () => void;

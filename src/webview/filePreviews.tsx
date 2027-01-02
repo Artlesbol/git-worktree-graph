@@ -21,7 +21,7 @@ export function FilePreviews({ files, revision, onPreview, onOpen }: {
   files: ChangedFileRow[];
   revision?: object;
   onPreview: (target: ChangeTarget, request: number) => void;
-  onOpen: (target: ChangeTarget, diff: boolean) => void;
+  onOpen?: (target: ChangeTarget, diff: boolean) => void;
 }) {
   const [active, setActive] = useState<{ key: string; request: number; result?: DiffMessage } | null>(null);
   const removedWidth = Math.max(2, ...files.map(({ stats }) =>
@@ -93,7 +93,7 @@ export function FilePreviews({ files, revision, onPreview, onOpen }: {
 function ResizablePreview({ file, result, onOpen }: {
   file: ChangedFileRow;
   result?: DiffMessage;
-  onOpen: (target: ChangeTarget, diff: boolean) => void;
+  onOpen?: (target: ChangeTarget, diff: boolean) => void;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
@@ -139,6 +139,7 @@ function ResizablePreview({ file, result, onOpen }: {
             <span class="patch-deletions">−{totals.removed}</span>
           </span>
         )}
+        {onOpen && <>
         <button type="button" class="text-action file-preview-action" onClick={() => onOpen(file.target, false)}
           title="Open the working file in the editor and reveal it in Explorer">
           <PreviewIcon kind="file" /> Open file
@@ -146,6 +147,7 @@ function ResizablePreview({ file, result, onOpen }: {
         <button type="button" class="text-action file-preview-action" onClick={() => onOpen(file.target, true)}>
           <PreviewIcon kind="diff" /> Open full diff
         </button>
+        </>}
       </div>
       <div class="file-preview-body"><Patch result={result} wide={wide} patch={patch} /></div>
       <div class="preview-resize-bar">

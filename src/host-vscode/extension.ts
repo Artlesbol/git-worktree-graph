@@ -15,7 +15,7 @@ import {
   WorktreeNode,
   WorktreesProvider,
 } from "./sidebar/views";
-import { MetadataWatcher } from "./watchers";
+import { MetadataWatcher } from "../core/watchers";
 
 type Arg = string | WorktreeNode | GroupNode | ChangeNode | BranchNode | AgentsNode | undefined;
 

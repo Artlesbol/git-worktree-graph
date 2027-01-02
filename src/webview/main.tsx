@@ -25,14 +25,11 @@ import { GraphColumns } from "./graphColumns";
 import { rowLayout } from "./rowLayout";
 import "./style.css";
 
-interface VsCodeApi {
-  postMessage(message: unknown): void;
-}
-declare function acquireVsCodeApi(): VsCodeApi;
-const vscode = acquireVsCodeApi();
+import { host, readOnly } from "./bridge";
+
 type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
 const send = (m: DistributiveOmit<WebviewMessage, "v">) =>
-  vscode.postMessage({ v: PROTOCOL_VERSION, ...m } as WebviewMessage);
+  host.postMessage({ v: PROTOCOL_VERSION, ...m } as WebviewMessage);
 
 const ROW_H = 26;
 const PALETTE = ["#4fc1ff", "#c586c0", "#dcdcaa", "#4ec9b0", "#ce9178", "#9cdcfe", "#d7ba7d", "#b5cea8"];
@@ -249,6 +246,7 @@ function App() {
     event.stopPropagation();
     const targetPath = selectedWorktree?.branch && selectedWorktree.branch !== branch.name
       ? selectedWorktree.path : undefined;
+    if (readOnly) return;
     const items: BranchMenuItem[] = [{
       label: "Copy Branch Name",
       run: () => send({ type: "copyBranchName", name: branch.name, kind: branch.kind }),
@@ -366,6 +364,7 @@ function App() {
                 onPointerLeave={() => clearTimeout(hoverTimer.current)}
                 onContextMenu={(event) => {
                   event.preventDefault();
+                  if (readOnly) return;
                   setMenu({ x: event.clientX, y: event.clientY, items: [copyCommitItem(row.commit.hash)] });
                 }}
                 onClick={() => selectCommit(row, idx)}
@@ -485,7 +484,7 @@ function CommitCard({ row: { commit }, page, worktreePath }: {
             label: file.origPath ? `${file.origPath} → ${file.path}` : file.path,
             target: { kind: "commit", hash: commit.hash, path: file.path, worktreePath },
           }))}
-          onPreview={previewFile} onOpen={openFile}
+          onPreview={previewFile} onOpen={readOnly ? undefined : openFile}
         /> }
         {!page && <div class="muted">Loading changed files…</div>}
         {page?.total === 0 && <div class="muted">No changed files in this commit.</div>}
@@ -518,7 +517,7 @@ function WorktreeCard({ worktree: wt, details, onCommit, onBranchContext }: {
           <strong>{wt.name}</strong>
           <span class={`detail-status ${wt.dirty ? "detail-dirty" : ""}`}>{worktreeStatus(wt)}</span>
           <button type="button" class="text-action" onClick={onCommit}>Commit details</button>
-          {wt.merging ? (
+          {!readOnly && (wt.merging ? (
             <>
               <button type="button" class="text-action" disabled={wt.conflicts}
                 title={wt.conflicts ? "Resolve and stage all conflicts first" : undefined}
@@ -537,7 +536,7 @@ function WorktreeCard({ worktree: wt, details, onCommit, onBranchContext }: {
                 onClick={() => send({ type: "mergeTo", name: wt.branch!, kind: "local" })}
               >Merge To…</button>
             </>
-          )}
+          ))}
         </div>
         <span class="detail-meta" title={wt.path}>
           {wt.branch ? (
@@ -556,14 +555,16 @@ function WorktreeCard({ worktree: wt, details, onCommit, onBranchContext }: {
               label: change.origPath ? `${change.origPath} → ${change.path}` : change.path,
               target: { kind: "worktree", worktreePath: wt.path, path: change.path, area: change.area },
             }))}
-            onPreview={previewFile} onOpen={openFile}
+            onPreview={previewFile} onOpen={readOnly ? undefined : openFile}
           /> }
           {!details && <div class="muted">Loading working tree changes…</div>}
-          {details && details.total > details.changes.length && (
+          {details && details.total > details.changes.length && (readOnly ? (
+            <span class="muted">Showing {details.changes.length} of {details.total} changes</span>
+          ) : (
             <button type="button" class="text-action file" onClick={() => send({ type: "revealWorktree", path: wt.path })}>
               View all changes in the sidebar
             </button>
-          )}
+          ))}
         </div>
       )}
     </>
