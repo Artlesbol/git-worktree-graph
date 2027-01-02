@@ -1,0 +1,6 @@
+{
+  "id": "git-worktree-graph",
+  "name": "Git Worktree Graph",
+  "description": "Browse Git history, worktrees and inline diffs across your Paseo workspaces.",
+  "requirements": { "paseo": ">=0.23.2" }
+}

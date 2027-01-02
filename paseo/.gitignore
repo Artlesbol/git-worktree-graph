@@ -1,0 +1,3 @@
+node_modules/
+client/page.generated.ts
+server/generated/

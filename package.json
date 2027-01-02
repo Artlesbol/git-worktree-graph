@@ -415,6 +415,7 @@
   "scripts": {
     "vscode:prepublish": "npm run compile",
     "compile": "node esbuild.mjs && vite build",
+    "build:paseo": "node paseo/build.mjs && npm --prefix paseo run typecheck",
     "watch": "node esbuild.mjs --watch",
     "check": "tsc -p ./ --noEmit && tsc -p tsconfig.webview.json --noEmit",
     "test": "vitest run",
