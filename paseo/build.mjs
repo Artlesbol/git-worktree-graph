@@ -1,5 +1,5 @@
 import { build } from "vite";
-import { cp, writeFile } from "node:fs/promises";
+import { cp, readFile, writeFile } from "node:fs/promises";
 
 // Keep the plugin self-contained. Paseo compiles its server TypeScript on load.
 for (const dir of ["core", "protocol"]) {
@@ -12,3 +12,6 @@ const css = files.find(file => file.fileName.endsWith(".css")).source;
 const page = '<div id="app"></div><style>' + css + '</style><script>' +
   js.replace(/<\/script/gi, "<\\/script") + '</script>';
 await writeFile("paseo/client/page.generated.ts", "export const page: string = " + JSON.stringify(page) + ";\n");
+const svg = await readFile("media/logo.svg", "utf8");
+await writeFile("paseo/client/logo.generated.ts", "export const logo = { svg: " + JSON.stringify(svg) + " };\n");
+await cp("media/logo.png", "paseo/logo.png");

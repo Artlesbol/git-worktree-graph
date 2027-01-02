@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "files": [
     "paseo-plugin.json",
+    "logo.png",
     "OVERVIEW.md",
     "OVERVIEW.*.md",
     "index.client.ts",
