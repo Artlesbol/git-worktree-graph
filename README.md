@@ -15,7 +15,11 @@ paseo plugin add "$PWD/paseo"
 
 In the workspace tab bar, choose **+ → Git Worktree Graph**. The graph uses this workspace automatically. Use the repository dropdown to switch between discovered repositories.
 
-The read-only screen is restricted to the daemon owner. Select a commit or a worktree badge, then click a file to see its split diff. The screen shows the first 50 local changes per worktree. Git metadata changes trigger a refresh. Use **Refresh** to pick up edits and newly added repositories. A plain workspace folder is checked for direct child repositories. Inside repositories, Git also discovers nested repositories and linked worktrees, including checkouts outside the workspace.
+The graph is available to the daemon owner. Select a commit or a worktree badge, then click a file to expand the inline preview. **Open file** opens the working copy in Paseo’s editor. When the file no longer exists, the plugin tries to show a read-only Git revision. **Open full diff** opens a separate tab for the selected file. These snapshots show up to 1 MiB and stay in memory. Reopen from the graph to update a snapshot or recover one that expired.
+
+The daemon keeps up to four idle workspace graphs for ten minutes. Returning to a tab restores its selected repository, expanded commit and scroll offset. When reopened after 30 seconds the selected repository revalidates in the background. The graph watches Git metadata for the selected repository. Use **Refresh** to pick up working file edits and newly added repositories immediately.
+
+The graph shows the first 50 local changes per worktree. A plain workspace folder is checked for direct child repositories. Inside repositories, Git also discovers nested repositories and linked worktrees, including checkouts outside the workspace.
 
 The local installation uses the generated files in this checkout. After source changes, run `npm run build:paseo` and `paseo plugin reload git-worktree-graph`. Run `paseo plugin ls git-worktree-graph` to check status and `paseo plugin logs git-worktree-graph` for diagnostics.
 
