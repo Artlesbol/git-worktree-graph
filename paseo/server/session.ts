@@ -12,7 +12,7 @@ async function markers(folder: string) {
   return workspaceGitMarkers(folder, entries.filter(d => d.isDirectory()).map(d => d.name), async () => []);
 }
 
-export async function openGraph(directory: string, opening: AbortSignal) {
+export async function openGraph(directory: string, opening: AbortSignal, initialRoot?: string) {
   if (!(await stat(directory)).isDirectory()) throw new Error("Workspace directory unavailable");
   const lifetime = new AbortController();
   const cancel = () => lifetime.abort();
@@ -28,6 +28,7 @@ export async function openGraph(directory: string, opening: AbortSignal) {
   }
   const firstWithHistory = store.repositories.find(repo => repo.branches.length > 0);
   if (firstWithHistory && !store.snapshot?.branches.length) store.selectRepository(firstWithHistory.root);
+  if (initialRoot) store.selectRepository(initialRoot);
   let deliver: ((message: HostMessage) => void) | undefined;
   const session = new GraphSession(store, runner, message => deliver?.(message),
     undefined, undefined, {}, new ByteLru(4 * 1024 * 1024, 12));

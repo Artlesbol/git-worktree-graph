@@ -87,6 +87,11 @@ export type HostMessage =
       focusedChanges?: WorktreeChangePage;
       historyLabel?: string;
       cachePageBytes?: number;
+      position?: {
+        repositoryRoot: string;
+        top: number;
+        selection: { hash: string; worktreePath?: string; commitWorktreePath?: string } | null;
+      };
     }
   | { v: number; type: "columnWidths"; widths: ColumnWidths }
   | { v: number; type: "branchPreferences"; repositoryRoot: string; preferences: BranchPreferences }

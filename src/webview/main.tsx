@@ -59,6 +59,7 @@ function App() {
   const prefetchAttempts = useRef(new Map<string, number>());
   const hoverTimer = useRef<number | undefined>(undefined);
   const [changes, setChanges] = useState<WorktreeChangePage | null>(null);
+  const restore = useRef<number | undefined>(undefined);
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(600);
   const [listWidth, setListWidth] = useState(window.innerWidth);
@@ -105,7 +106,9 @@ function App() {
       } else if (m.type === "state") {
         setError(null);
         if (latestState.current?.repositoryRoot !== m.repositoryRoot) {
-          setSelection(null);
+          const position = !latestState.current && m.position?.repositoryRoot === m.repositoryRoot ? m.position : undefined;
+          setSelection(position?.selection ?? null);
+          restore.current = position?.top;
           setFocus(null);
           setActivePage(null);
           listRef.current?.scrollTo({ top: 0 });
@@ -150,6 +153,20 @@ function App() {
       window.removeEventListener("message", onMessage);
     };
   }, []);
+
+  useLayoutEffect(() => {
+    if (restore.current !== undefined && listRef.current) {
+      listRef.current.scrollTop = restore.current;
+      setScrollTop(listRef.current.scrollTop);
+      restore.current = undefined;
+    }
+  }, [repositoryRoot]);
+
+  useEffect(() => {
+    if (!readOnly || !repositoryRoot) return;
+    const timer = setTimeout(() => window.parent.postMessage({ repositoryRoot, top: scrollTop, selection }, "*"), 100);
+    return () => clearTimeout(timer);
+  }, [repositoryRoot, scrollTop, selection]);
 
   useLayoutEffect(() => {
     const detail = detailRef.current;

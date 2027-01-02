@@ -9,14 +9,14 @@ export default function contribute(server: PluginServerContext) {
   const sessions = new Map<string, View>();
   const idle = new IdlePool<View>(4, 10 * 60_000);
   let stopped = false;
-  server.handle(graph, async ({ workspaceId }, { account, paseo, push, signal }) => {
+  server.handle(graph, async ({ workspaceId, initialRoot }, { account, paseo, push, signal }) => {
     if (account.id !== "owner") throw new Error("Only the daemon owner can browse Git history.");
     const workspace = await paseo.workspaces.ref(workspaceId).refresh();
     if (!workspace?.workspaceDirectory) throw new Error("Workspace unavailable. Select another workspace.");
     const session = randomUUID();
     const key = JSON.stringify([workspaceId, workspace.workspaceDirectory]);
     const cached = idle.take(key);
-    const view = cached ?? await openGraph(workspace.workspaceDirectory, signal);
+    const view = cached ?? await openGraph(workspace.workspaceDirectory, signal, initialRoot);
     if (signal.aborted || stopped) return view.close();
     view.attach(value => {
       if (signal.aborted) return;
