@@ -13,7 +13,7 @@ npm run build:paseo
 paseo plugin add "$PWD/paseo"
 ```
 
-Open **Git Worktree Graph** in the global sidebar. Search for a workspace and select it. Use **Switch** to change workspaces and the repository dropdown to change repositories. Desktop and web clients remember the last workspace per host when local storage is available.
+In the workspace tab bar, choose **+ → Git Worktree Graph**. The graph uses this workspace automatically. Use the repository dropdown to switch between discovered repositories.
 
 The read-only screen is restricted to the daemon owner. Select a commit or a worktree badge, then click a file to see its split diff. The screen shows the first 50 local changes per worktree. Git metadata changes trigger a refresh. Use **Refresh** to pick up edits and newly added repositories. A plain workspace folder is checked for direct child repositories. Inside repositories, Git also discovers nested repositories and linked worktrees, including checkouts outside the workspace.
 

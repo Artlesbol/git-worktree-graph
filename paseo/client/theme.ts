@@ -1,7 +1,7 @@
-import type { PluginScreenProps } from "@getpaseo/plugin/client";
+import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { page } from "./page.generated";
 
-export function documentFor({ colors: c, appearance }: PluginScreenProps["theme"]) {
+export function documentFor({ colors: c, appearance }: PluginWorkspacePanelProps["theme"]) {
   const scheme = appearance ?? "dark";
   const groups: [string, string][] = [
     ["font-family", "system-ui, sans-serif"], ["font-size", "13px"], ["editor-font-family", "monospace"],

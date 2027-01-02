@@ -1,6 +1,6 @@
 # Git Worktree Graph
 
-Open **Git Worktree Graph** in the left sidebar and choose a workspace. Search by project, name, branch or folder. Use **Switch** to change workspaces. If several repositories are available, use the repository menu above the graph.
+In a workspace, choose **+ → Git Worktree Graph** to open a tab alongside your chats. If several repositories are available, use the repository menu above the graph.
 
 Select a commit to inspect its files, or select a worktree badge for local changes. Click a file for a split diff preview. **Refresh** discovers new repositories and updates local changes.
 
