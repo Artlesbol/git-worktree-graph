@@ -14,6 +14,7 @@ export class MetadataWatcher {
     private readonly store: RepoStore,
     private readonly onTrigger: () => void,
     private readonly debounceMs = 300,
+    private readonly selectedOnly = false,
   ) {
     this.unsubscribe = store.onDidChange((c) => {
       if (c.scope === "all") {
@@ -24,7 +25,7 @@ export class MetadataWatcher {
   }
 
   private retarget(): void {
-    const wanted = new Set(this.store.watchTargets());
+    const wanted = new Set(this.store.watchTargets(this.selectedOnly));
     for (const [target, w] of this.watchers) {
       if (!wanted.has(target)) {
         w.close();

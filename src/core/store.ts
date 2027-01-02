@@ -69,6 +69,23 @@ export class RepoStore {
     return run.then(() => this.repo);
   }
 
+  /** Revalidate a cached repository without rediscovering other clones. */
+  refreshRepository(root: string): Promise<void> {
+    const run = this.pending.then(async () => {
+      if (!this.repos.some(repo => repo.root === root)) return;
+      const resolved = await resolveRepo(this.runner, root);
+      if (!resolved || resolved.root !== root) return this.doRefresh();
+      const updated = await this.loadRepo(resolved);
+      this.repos = this.repos.map(repo => repo.root === root ? updated : repo);
+      if (this.selectedRoot === root) {
+        this.repo = updated;
+        this.emitter.emit("change", { scope: "all" } satisfies StoreChange);
+      }
+    });
+    this.pending = run.catch(() => undefined);
+    return run;
+  }
+
   /** Refresh only one worktree's status and AGENTS.md docs. */
   async refreshWorktree(worktreePath: string): Promise<void> {
     const repo = this.repoForWorktree(worktreePath);
@@ -87,7 +104,8 @@ export class RepoStore {
   }
 
   /** Paths a host should watch (all outside the possibly-ignored working trees). */
-  watchTargets(): string[] {
+  watchTargets(selectedOnly = false): string[] {
+    if (selectedOnly) return this.repo ? this.repoWatchTargets(this.repo) : [];
     return this.repos.flatMap((repo) => this.repoWatchTargets(repo));
   }
 

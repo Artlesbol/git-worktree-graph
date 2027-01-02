@@ -1,5 +1,5 @@
 import * as path from "node:path";
-import { CommitDetails, DiffPreview, FileChange, GitRunner, Repo, RepoStore, loadCommitDetails, loadGraph, readDiffPreview } from "../core";
+import { GraphPage, CommitDetails, DiffPreview, FileChange, GitRunner, Repo, RepoStore, loadCommitDetails, loadGraph, readDiffPreview } from "../core";
 import {
   BranchPreferences,
   COMMIT_FILE_PAGE_SIZE,
@@ -24,6 +24,8 @@ type ResolvedChange =
 const DEFAULT_BUDGETS = cacheBudgets(DEFAULT_CACHE_BUDGET_MIB);
 
 export class GraphSession {
+  private readonly versions = new WeakMap<Repo, number>();
+  private nextVersion = 0;
   private limit: number;
   private ready = false;
   private refreshId = 0;
@@ -47,6 +49,7 @@ export class GraphSession {
     private readonly pageSize = () => 250,
     private readonly budget = () => DEFAULT_CACHE_BUDGET_MIB,
     preferences: Record<string, BranchPreferences> = {},
+    private readonly pages?: ByteLru<GraphPage>,
   ) {
     this.limit = this.pageSize();
     this.branchViews = preferences;
@@ -297,6 +300,19 @@ export class GraphSession {
     void this.push();
   }
 
+  // Store refreshes replace Repo objects. Switching the selection preserves them.
+  private async page(repo: Repo, head: string | undefined, showRemote: boolean, branchTips?: string[]) {
+    const read = () => loadGraph(this.runner, repo.root, repo.worktrees, this.limit, head, { branchTips, showRemote });
+    if (!this.pages) return read();
+    if (!this.versions.has(repo)) this.versions.set(repo, ++this.nextVersion);
+    const key = JSON.stringify([this.versions.get(repo), this.limit, head, showRemote, branchTips]);
+    const cached = this.pages.get(key);
+    if (cached) return cached;
+    const result = await read();
+    this.pages.set(key, result);
+    return result;
+  }
+
   private async push(): Promise<void> {
     if (!this.ready) return;
     const budgets = cacheBudgets(this.budget());
@@ -319,11 +335,11 @@ export class GraphSession {
       history = undefined;
     }
     try {
-      let page = await loadGraph(this.runner, repo.root, repo.worktrees, this.limit, history?.focus.hash, { branchTips, showRemote: preferences.showRemote });
+      let page = await this.page(repo, history?.focus.hash, preferences.showRemote, branchTips);
       if (!current()) return;
       const hasFocusCommit = focus && /^[0-9a-f]{40,64}$/.test(focus.hash) && /[1-9a-f]/.test(focus.hash);
       if (hasFocusCommit && (page.hasMore || preferences.followedOnly) && !page.rows.some((row) => row.commit.hash === focus.hash)) {
-        page = await loadGraph(this.runner, repo.root, repo.worktrees, this.limit, focus.hash, { showRemote: preferences.showRemote });
+        page = await this.page(repo, focus.hash, preferences.showRemote);
         if (!current()) return;
         history = { repositoryRoot: repo.root, focus };
       }
