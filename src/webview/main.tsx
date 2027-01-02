@@ -504,7 +504,7 @@ function CommitCard({ row: { commit }, page, worktreePath }: {
             label: file.origPath ? `${file.origPath} → ${file.path}` : file.path,
             target: { kind: "commit", hash: commit.hash, path: file.path, worktreePath },
           }))}
-          onPreview={previewFile} onOpen={readOnly ? undefined : openFile}
+          onPreview={previewFile} onOpen={openFile}
         /> }
         {!page && <div class="muted">Loading changed files…</div>}
         {page?.total === 0 && <div class="muted">No changed files in this commit.</div>}
@@ -575,7 +575,7 @@ function WorktreeCard({ worktree: wt, details, onCommit, onBranchContext }: {
               label: change.origPath ? `${change.origPath} → ${change.path}` : change.path,
               target: { kind: "worktree", worktreePath: wt.path, path: change.path, area: change.area },
             }))}
-            onPreview={previewFile} onOpen={readOnly ? undefined : openFile}
+            onPreview={previewFile} onOpen={openFile}
           /> }
           {!details && <div class="muted">Loading working tree changes…</div>}
           {details && details.total > details.changes.length && (readOnly ? (

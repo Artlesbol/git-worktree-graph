@@ -3,7 +3,7 @@ import { readdir, stat } from "node:fs/promises";
 import { GitRunner, RepoStore, workspaceGitMarkers } from "./generated/core";
 import { MetadataWatcher } from "./generated/core/watchers";
 import { GraphSession } from "./generated/protocol/graphSession";
-import { HostMessage, PROTOCOL_VERSION } from "./generated/protocol/messages";
+import { HostMessage, PROTOCOL_VERSION, parseWebviewMessage } from "./generated/protocol/messages";
 
 // Only probe direct children of plain workspaces. Git discovers nested repos
 // and linked checkouts inside each clone, including ignored worktree folders.
@@ -52,9 +52,14 @@ export async function openGraph(directory: string, opening: AbortSignal, initial
     attach(post: (message: HostMessage) => void) { deliver = post; },
     detach() { deliver = undefined; },
     async receive(raw: unknown) {
+      const msg = parseWebviewMessage(raw);
+      if (!msg) return;
+      if (msg.type === "openChangedFile" || msg.type === "openFileDiff") {
+        return session.document(msg.target, directory, msg.type === "openFileDiff");
+      }
       const before = store.snapshot;
       await session.onMessage(raw);
-      if ((raw as { type?: string } | null)?.type === "ready" || before !== store.snapshot) update();
+      if (msg.type === "ready" || before !== store.snapshot) update();
     },
     close() {
       deliver = undefined;

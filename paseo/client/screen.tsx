@@ -1,4 +1,4 @@
-import { useRpc, useSubscription, useTabState } from "@getpaseo/plugin/client";
+import { useRpc, useSubscription, useTabState, useWorkspaceLayout } from "@getpaseo/plugin/client";
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { HtmlFrame, type HtmlFrameHandle } from "@getpaseo/plugin/client/ui";
 import { useMemo, useRef, useState } from "react";
@@ -30,6 +30,13 @@ function Graph({ workspaceId, theme, tab }: Pick<PluginWorkspacePanelProps, "wor
   const [session, connected] = useState("");
   const [error, fail] = useState("");
   const command = useRpc(send);
+  const layout = useWorkspaceLayout(workspaceId);
+  const dispatch = async (message: unknown) => {
+    const result = await command({ session, message });
+    if (result === true) return;
+    if ("path" in result) layout.open({ panelId: "paseo/file", params: { path: result.path } });
+    else layout.open({ panelId: "document", params: { token: result.token } });
+  };
   const html = useMemo(() => documentFor(theme), [theme]);
   const stream = useSubscription(graph, { workspaceId, initialRoot }, event => {
     if (event.kind === "connected") connected(event.session);
@@ -50,7 +57,7 @@ function Graph({ workspaceId, theme, tab }: Pick<PluginWorkspacePanelProps, "wor
       onMessage={message => {
         const parsed = location.safeParse(message);
         if (parsed.success) save(parsed.data);
-        else void command({ session, message }).catch(e => fail(String(e)));
+        else void dispatch(message).catch(e => fail(String(e)));
       }} />}
   </>;
 }
