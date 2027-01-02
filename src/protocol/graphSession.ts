@@ -1,10 +1,11 @@
+import { chooseCheckout } from "../core/services/checkout";
+import { containsPath, openDocument, type ResolvedChange } from "../core/services/document";
 import * as path from "node:path";
-import { GraphPage, CommitDetails, DiffPreview, FileChange, GitRunner, Repo, RepoStore, loadCommitDetails, loadGraph, readDiffPreview } from "../core";
+import { GraphPage, CommitDetails, DiffPreview, GitRunner, Repo, RepoStore, loadCommitDetails, loadGraph, readDiffPreview } from "../core";
 import {
   BranchPreferences,
   COMMIT_FILE_PAGE_SIZE,
   ChangeTarget,
-  CommitFile,
   DEFAULT_BRANCH_PREFERENCES,
   GraphFocus,
   HostMessage,
@@ -16,10 +17,6 @@ import {
   parseWebviewMessage,
 } from "./messages";
 import { ByteLru, DEFAULT_CACHE_BUDGET_MIB, cacheBudgets } from "./memoryCache";
-
-type ResolvedChange =
-  | { kind: "commit"; root: string; hash: string; file: CommitFile }
-  | { kind: "worktree"; root: string; change: FileChange };
 
 const DEFAULT_BUDGETS = cacheBudgets(DEFAULT_CACHE_BUDGET_MIB);
 
@@ -232,6 +229,19 @@ export class GraphSession {
     const worktree = repo.worktrees.find((wt) => wt.path === target.worktreePath);
     const change = worktree?.status?.changes.find((c) => c.path === target.path && c.area === target.area);
     return worktree && change ? { kind: "worktree", root: worktree.path, change } : undefined;
+  }
+
+  async document(target: ChangeTarget, workspace: string, diff: boolean) {
+    const repo = this.store.snapshot;
+    const view = this.displayed;
+    const resolved = repo && await this.resolveChange(repo, target);
+    if (!repo || !resolved || this.store.snapshot !== repo || view?.repo !== repo) {
+      throw new Error("Change unavailable. Refresh the graph and try again.");
+    }
+    const checkout = resolved.kind === "worktree" ? resolved.root
+      : chooseCheckout(repo.worktrees, resolved.hash, view.parents, target.worktreePath,
+        file => containsPath(workspace, file));
+    return openDocument(this.runner, resolved, checkout, diff);
   }
 
   private invalidateWorkingDiff(): void {

@@ -1,3 +1,4 @@
+import { chooseCheckout } from "../core/services/checkout";
 import * as vscode from "vscode";
 import * as path from "node:path";
 import * as fs from "node:fs/promises";
@@ -64,30 +65,11 @@ export async function openChange(worktree: string, change: FileChange): Promise<
   await vscode.commands.executeCommand("vscode.diff", left, vscode.Uri.file(abs), `${name} (working tree)`);
 }
 
-/** Prefer an explicit checkout, otherwise follow the nearest HEAD in the loaded graph. */
 export function commitCheckout(
   worktrees: Worktree[], hash: string, parents: ReadonlyMap<string, string[]>, preferred?: string,
 ): string | undefined {
-  const live = worktrees.filter((wt) => !wt.bare && !wt.prunable);
-  const selected = live.find((wt) => wt.path === preferred && wt.head === hash);
-  if (selected) return selected.path;
-
-  // Git lists the main checkout first. Prefer workspace folders when distances tie.
-  const queue: { id: string; root: string }[] = [];
-  const external: typeof queue = [];
-  for (const wt of live) {
-    const group = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(wt.path)) ? queue : external;
-    group.push({ id: wt.head, root: wt.path });
-  }
-  queue.push(...external);
-  const seen = new Set<string>();
-  for (const { id, root } of queue) {
-    if (id === hash) return root;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    for (const parent of parents.get(id) ?? []) queue.push({ id: parent, root });
-  }
-  return queue[0]?.root;
+  return chooseCheckout(worktrees, hash, parents, preferred,
+    file => Boolean(vscode.workspace.getWorkspaceFolder(vscode.Uri.file(file))));
 }
 
 async function statIfPresent(file: string) {
