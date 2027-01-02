@@ -30,6 +30,7 @@ export interface RunOptions {
 }
 
 export interface GitRunnerOptions {
+  signal?: AbortSignal;
   gitPath?: string;
   /** Max concurrent git processes. */
   concurrency?: number;
@@ -44,7 +45,7 @@ export class GitRunner {
   private active = 0;
   private readonly queue: Array<() => void> = [];
 
-  constructor(options: GitRunnerOptions = {}) {
+  constructor(private readonly options: GitRunnerOptions = {}) {
     this.gitPath = options.gitPath ?? "git";
     this.concurrency = Math.max(1, options.concurrency ?? 4);
     this.timeoutMs = options.timeoutMs ?? 30_000;
@@ -53,7 +54,10 @@ export class GitRunner {
   async run(cwd: string, args: readonly string[], options: RunOptions = {}): Promise<GitResult> {
     await this.acquire();
     try {
-      return await this.spawnGit(cwd, args, options);
+      const lifetime = this.options.signal;
+      const signal = lifetime && options.signal ? AbortSignal.any([lifetime, options.signal]) : lifetime ?? options.signal;
+      signal?.throwIfAborted();
+      return await this.spawnGit(cwd, args, { ...options, signal });
     } finally {
       this.release();
     }
