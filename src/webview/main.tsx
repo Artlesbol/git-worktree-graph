@@ -189,7 +189,7 @@ function App() {
   };
 
   useEffect(() => {
-    if (!state?.rows.length) return;
+    if (!state?.rows.length || typeof window.requestIdleCallback !== "function") return;
     const id = window.requestIdleCallback(() => {
       if (expandedIndex < 0) {
         prefetch(state.rows[0].commit.hash);
@@ -329,6 +329,9 @@ function App() {
           setWidths(next);
           if (save) send({ type: "setColumnWidths", widths: next });
         }} />
+        {state && !branchPreferences.followedOnly && !rows.length && (
+          <div class="muted branch-empty">No commits to show. Check the repository and branch filters.</div>
+        )}
         {branchPreferences.followedOnly && rows.length === 0 && (
           <div class="muted branch-empty">No followed branches are visible with the current filters.</div>
         )}
