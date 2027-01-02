@@ -1,6 +1,25 @@
 # Git Worktree Graph
 
-A Git Graph–style VS Code extension where **worktrees** and **AGENTS.md** are first-class citizens.
+Explore Git history and linked worktrees in VS Code or Paseo.
+
+## Paseo plugin
+
+Use Paseo 0.23.2 or newer with Git on the daemon host. From a local checkout on that host, run the following commands in the repository root.
+
+```sh
+npm ci
+npm --prefix paseo ci
+npm run build:paseo
+paseo plugin add "$PWD/paseo"
+```
+
+Open **Git Worktree Graph** in the global sidebar. Search for a workspace and select it. Use **Switch** to change workspaces and the repository dropdown to change repositories. Desktop and web clients remember the last workspace per host when local storage is available.
+
+The read-only screen is restricted to the daemon owner. Select a commit or a worktree badge, then click a file to see its split diff. The screen shows the first 50 local changes per worktree. Git metadata changes trigger a refresh. Use **Refresh** to pick up edits and newly added repositories. A plain workspace folder is checked for direct child repositories. Inside repositories, Git also discovers nested repositories and linked worktrees, including checkouts outside the workspace.
+
+The local installation uses the generated files in this checkout. After source changes, run `npm run build:paseo` and `paseo plugin reload git-worktree-graph`. Run `paseo plugin ls git-worktree-graph` to check status and `paseo plugin logs git-worktree-graph` for diagnostics.
+
+## VS Code extension
 
 - **Discovery is pure git.** Worktrees are found via `git worktree list --porcelain -z` from the main repository's metadata, so worktrees under a gitignored `.worktree/`, outside the repo, or behind symlinks are all found. Opening any worktree resolves to the same repository.
 - **Multiple repositories.** Open a parent folder even if it has no Git repository of its own. The extension asks the editor for Git markers in plain folders, then verifies each candidate with Git. It also finds initialized submodules and independent repositories under Git roots, including ignored ones. Worktrees sharing a Git common directory appear under one repository in the sidebar. Select a repository in the graph to see its branches and commits.
